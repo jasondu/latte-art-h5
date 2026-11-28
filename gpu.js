@@ -53,7 +53,10 @@ class GPUCup {
         suspended+=(1.-suspended)*rate*(1.-surfaceShare)*(.52-.45*height)*exp(-.35*depth);
         float rise=suspended*.085;
         c=mix(c,1.,step(.00001,rate)*surfaceShare*mix(thick,fine,height));
-        color=vec4(texture(field,vec2(uv.x,1.-uv.y)).b,suspended-rise,mix(c,1.,rise),texture(state,trace).a);
+        // A little mixed coffee travels beneath the visible foam at the impact.
+        float tone=texture(state,trace).a;
+        float blend=rate*broad*.12*exp(-.18*depth);
+        color=vec4(texture(field,vec2(uv.x,1.-uv.y)).b,suspended-rise,mix(c,1.,rise),mix(tone,.87,blend));
       }`);
     this.display=program(`uniform float bulk; void main(){
       float foam=texture(state,uv).z,r=length(uv-.5);
@@ -76,7 +79,8 @@ class GPUCup {
       return {tex,fb};
     });
     this.motion=new CupFlow(60,1);
-    this.packed=new Uint8Array(60*60*4);
+    this.packed=new Uint8ClampedArray(60*60*4);
+    this.fieldBytes=new Uint8Array(this.packed.buffer);
     this.field=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,this.field);
     gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,60,60);
     for(const p of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,gl.LINEAR);
@@ -108,7 +112,7 @@ class GPUCup {
       this.packed[4*k+2]=Math.round(255*this.motion.plume[k]);
     }
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.field);
-    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,60,60,gl.RGBA,gl.UNSIGNED_BYTE,this.packed);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,60,60,gl.RGBA,gl.UNSIGNED_BYTE,this.fieldBytes);
     gl.uniform1i(u.field,1);gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D,this.targets[this.index].tex);this.index^=1;
     gl.bindFramebuffer(gl.FRAMEBUFFER,this.targets[this.index].fb);gl.drawArrays(gl.TRIANGLES,0,3);

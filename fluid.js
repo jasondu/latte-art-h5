@@ -115,23 +115,36 @@ class CupFlow {
     this.poolLoad+=rate*spread;
     if(rate>0){
       const growth=this.poolLoad/(this.poolLoad+28);
-      const flankRadius=8+11*growth;
+      const flankRadius=9+20*growth;
       const axialRadius=8+9*growth;
       const lateralRadius=8+4*growth;
       for(const k of cells){
         const x=k%n,y=(k/n)|0,rx=x-jx,ry=y-jy,r2=rx*rx+ry*ry;
-        const fall=2.05*rate*spread*Math.exp(-r2/330)/(r2+2.4);
+        const fall=(2.05+4*growth)*rate*spread*Math.exp(-r2/(330+500*growth))/(r2+2.4);
         const wall=Math.min(1,(n/2-1-Math.hypot(x+.5-n/2,y+.5-n/2))/4);
         // Momentum delivered at the free surface lasts while the stream is present.
         // Keep most of it out of the persistent wake after release.
         const along=rx*fxDir+ry*fyDir,side=ry*fxDir-rx*fyDir;
-        const sweep=forwardSpeed*rate*spread*.64*Math.exp(-((along-2)**2/(68+140*growth)+(side/(contactWidth+2*growth))**2));
+        const sweep=forwardSpeed*rate*spread*(.64+1.05*growth)*Math.exp(-((along-2)**2/(68+140*growth)+(side/(contactWidth+2*growth))**2));
         // Counter-rotating return currents along the two flanks of a low pour.
         const flank=Math.sign(side), offset=Math.abs(side)-flankRadius;
-        const turn=rate*spread*forwardSpeed*(.078-.019*growth)*Math.exp(-(((along-2)/axialRadius)**2+(offset/lateralRadius)**2));
+        const turn=rate*spread*forwardSpeed*(.066*(1-growth)+0.045*growth)*Math.exp(-(((along-2)/axialRadius)**2+(offset/lateralRadius)**2));
         const axial=sweep-turn*offset, lateral=turn*flank*(along-2);
         a[k]=u[k]+(fall*(rx+.7*side*(-fyDir))+axial*fxDir-lateral*fyDir)*Math.max(0,wall);
         b[k]=v[k]+(fall*(ry+.7*side*fxDir)+axial*fyDir+lateral*fxDir)*Math.max(0,wall);
+        // Turn outward surface flow along the inside of the cup.
+        const nx=(x+.5-n/2)/(n*.5), ny=(y+.5-n/2)/(n*.5);
+        const r=Math.hypot(nx,ny);
+        if(r>.50){
+          const normal=(a[k]*nx+b[k]*ny)/(r*r);
+          const nearWall=Math.min(1,(r-.50)/.42);
+          if(normal>0){
+            const angle=nx*fyDir-ny*fxDir;
+            const bend=nearWall*normal;
+            a[k]-=bend*(nx-ny*angle*1.2);
+            b[k]-=bend*(ny+nx*angle*1.2);
+          }
+        }
       }
     }else{a.set(u);b.set(v)}
 
@@ -194,6 +207,8 @@ class CupFlow {
           const coverage=Math.min(1,2*localRadius,Math.max(0,localRadius+.5-distance));
           const fine=coverage*Math.min(1,.24+.38*rate+.48*this.carry);
           const d2=((x-jx)**2+(y-jy)**2)/(radius*radius);
+          const toneIndex=y*s+x;
+          this.nextCrema[toneIndex]+=(.87-this.nextCrema[toneIndex])*rate*broad*.12*Math.exp(-.18*d2);
           const thick=Math.max(0,1-d2)*(.34+.60*rate);
           suspended+=(1-suspended)*rate*(1-this.surfaceShare)*(.52-.45*high)*Math.exp(-.35*d2);
           c+=(1-c)*this.surfaceShare*(fine*(1-broad)+thick*broad);

@@ -36,7 +36,7 @@ function footprint(along,side2,span,r){
 // Depth-averaged surface flow. Velocities are measured in coarse cells per fixed step.
 class CupFlow {
   constructor(n=60,size=270) {
-    this.poolLoad=0;this.bulk=0;this.surfaceShare=1;this.carry=0;
+    this.previousPool=null;this.pourDose=0;this.surfaceDose=0;this.poolCenterX=NaN;this.poolCenterY=NaN;this.lateralTravel=0;this.lateralMotion=0;this.sliding=0;this.poolLoad=0;this.bulk=0;this.surfaceShare=1;this.carry=0;
     this.n=n; this.size=size;
     const grid=()=>new Float32Array(n*n);
     this.plume=grid();this.nextPlume=grid();this.u=grid(); this.v=grid(); this.a=grid(); this.b=grid();
@@ -57,18 +57,62 @@ class CupFlow {
       if(Math.hypot(x+.5-n/2,y+.5-n/2)<n/2-1.2){this.mask[k]=1;this.cells.push(k)}
     }
   }
-  clear(){this.crema.set(this.cremaSeed);this.nextCrema.set(this.cremaSeed);this.poolLoad=0;this.bulk=0;this.surfaceShare=1;this.carry=0;for(const f of [this.plume,this.nextPlume,this.u,this.v,this.a,this.b,this.p,this.q,this.ink,this.next,this.suspended,this.nextSuspended])f.fill(0)}
+  clear(){this.crema.set(this.cremaSeed);this.nextCrema.set(this.cremaSeed);this.previousPool=null;this.pourDose=0;this.surfaceDose=0;this.poolCenterX=NaN;this.poolCenterY=NaN;this.lateralTravel=0;this.lateralMotion=0;this.sliding=0;this.poolLoad=0;this.bulk=0;this.surfaceShare=1;this.carry=0;for(const f of [this.plume,this.nextPlume,this.u,this.v,this.a,this.b,this.p,this.q,this.ink,this.next,this.suspended,this.nextSuspended])f.fill(0)}
   step(jet){this.solveVelocity(jet);this.transport(jet)}
   solveVelocity(jet){
     const {n,mask,u,v,a,b,div,cells}=this;
     // Centre the forcing footprint on the part of the stream in this step.
     this.stream=streamSegments(jet);
     const impact=jet?.path?.[2] ?? jet;
-    const jx=impact?impact.x*n-.5:0,jy=impact?impact.y*n-.5:0;
+    let jx=impact?impact.x*n-.5:0,jy=impact?impact.y*n-.5:0;
     const rate=jet?.rate||0, dx=jet?.dx||0,dy=jet?.dy||0;
-    const forwardSpeed=jet?.forwardSpeed ?? 1;
+
     const direction=jet?.heading ?? Math.PI;
     const fxDir=Math.cos(direction),fyDir=Math.sin(direction);
+    // Opposing transverse impulses in the same contact region feed a local return flow.
+    const transverse=jet ? (jet.y-(jet.fromY??jet.y))*fxDir-(jet.x-(jet.fromX??jet.x))*fyDir : 0;
+    this.lateralMotion*=.975;
+    if(!jet || jet.height>.65){
+      this.lateralTravel=0;
+    }else if(Math.abs(transverse)>1e-5){
+      if(transverse*this.lateralTravel<0){
+        const span=Math.abs(this.lateralTravel);
+        const overlap=Math.max(0,1-span/.22);
+        this.lateralMotion=Math.min(1,this.lateralMotion+10*span*overlap);
+        this.lateralTravel=0;
+      }
+      this.lateralTravel+=transverse;
+    }
+    const rocking=this.lateralMotion;
+    // The pressure footprint follows a rocking spout more slowly than the milk impacts do.
+    if(!rate && this.pourDose>0){
+      // The last pour leaves a mobile patch, even after the stream breaks.
+      this.previousPool={
+        x:this.poolCenterX, y:this.poolCenterY,
+        strength:Math.min(1,this.pourDose/12),
+        foamFraction:this.surfaceDose/this.pourDose
+      };
+      this.pourDose=this.surfaceDose=0;
+    }
+    if(this.previousPool){
+      this.previousPool.strength*=.998;
+      if(this.previousPool.strength<.001)this.previousPool=null;
+    }
+    if(jet){
+      if(!Number.isFinite(this.poolCenterX)){
+        this.poolCenterX=jx;
+        this.poolCenterY=jy;
+      }
+      this.poolCenterX+=.08*(jx-this.poolCenterX);
+      this.poolCenterY+=.08*(jy-this.poolCenterY);
+      const offset=(this.poolCenterY-jy)*fxDir-(this.poolCenterX-jx)*fyDir;
+      const lag=rocking*Math.max(-6,Math.min(6,1.45*offset));
+      jx-=fyDir*lag;
+      jy+=fxDir*lag;
+    }else{
+      this.poolCenterX=this.poolCenterY=NaN;
+    }
+    const forwardSpeed=(jet?.forwardSpeed??1)/(1+0.95*rocking);
     const height=jet?.height ?? 0;
     // Fraction retained at the interface, with a smooth transition to penetration.
     const penetration=height*height*(3-2*height);
@@ -84,7 +128,17 @@ class CupFlow {
     // Sliding a stream across the surface transfers only part of its lateral speed.
     const motionCoupling=(.60-.20*rate)/(1+5.5*Math.hypot(dx,dy));
     const surfacePush=forwardSpeed-spread*Math.max(0,forwardSpeed-1.12);
-    const travel=jet?.path ? n*Math.hypot(jet.x-jet.fromX,jet.y-jet.fromY) : 0;
+    const travel=this.stream.reduce((distance, segment)=>distance+n*segment.length,0);
+    // A sweeping jet has a narrower surface footprint and mixes the film at its rim.
+    const speedFraction=Math.max(0,Math.min(1,(travel/n-.001)/.011));
+    const lateralShare=Math.abs(transverse)/Math.max(travel/n,.0001);
+    this.sliding=rocking*(1-height)*Math.min(1,.15+.85*lateralShare)*speedFraction*speedFraction*(3-2*speedFraction);
+    const movingContact=Math.min(1,travel/.08);
+    const settling=rocking*(1-movingContact);
+    this.surfaceShare*=1-.25*settling;
+    const driftLength=1.6*spread*settling;
+    jx+=driftLength*fxDir;
+    jy+=driftLength*fyDir;
     const contactWidth=2+spread*(2+3*Math.sqrt(rate));
     const exposure=1/(1+travel*spread);
     for(const k of cells){
@@ -100,6 +154,9 @@ class CupFlow {
         const force=(.045+.955*spread)*Math.exp(-r2/(1+6*spread+29*rate));
         const along=rx*fxDir+ry*fyDir,side=ry*fxDir-rx*fyDir;
         const forward=surfacePush*rate*(.045+.028*spread)*Math.exp(-((along-2)**2/42+(side/contactWidth)**2));
+        const impulse=Math.min(.9,.22*Math.sqrt(rate)*height*height*stroke)*Math.exp(-r2/1.2);
+        a[k]+=impulse*(dx-a[k]);
+        b[k]+=impulse*(dy-b[k]);
         a[k]+=force*motionCoupling*dx+forward*fxDir;
         b[k]+=force*motionCoupling*dy+forward*fyDir;
       }
@@ -126,6 +183,27 @@ class CupFlow {
     this.poolLoad*=rate>0 ? Math.exp(-.012-.22*Math.hypot(dx,dy)-.32*height) : .7;
     this.poolLoad+=rate*spread;
     if(rate>0){
+      this.pourDose+=rate;
+      this.surfaceDose+=rate*spread;
+      let radialScale=1, foldStrength=0, foldOffset=0;
+      if(this.previousPool){
+        const {x,y,strength,foamFraction}=this.previousPool;
+        const overlap=strength*spread*Math.exp(-((jx-x)**2+(jy-y)**2)/600);
+        // A new inflow opens a gap, then loses spreading speed as foam builds up at the impact.
+        const initialFraction=1/(1+Math.exp((this.surfaceDose-13)/4));
+        radialScale+=overlap*(.18+2.07*initialFraction-1);
+
+        // A low stream advancing into old foam displaces it around both sides of the impact.
+        const ahead=(x-jx)*fxDir+(y-jy)*fyDir;
+        const across=(y-jy)*fxDir-(x-jx)*fyDir;
+        const advance=Math.max(0,Math.min(1,8*(dx*fxDir+dy*fyDir)));
+        if(ahead>0 && advance>0){
+          const contact=Math.min(1,ahead/4)*Math.exp(-(((ahead-6)/13)**2+(across/10)**2));
+          foldStrength=contact*strength*foamFraction*spread*rate*advance*Math.min(1,this.surfaceDose/6);
+          foldOffset=.5*across;
+        }
+      }
+      const forwardScale=(1+.4*(radialScale-1))*(1-.25*foldStrength);
       const growth=this.poolLoad/(this.poolLoad+28);
       const flankRadius=9+20*growth;
       const axialRadius=8+9*growth;
@@ -134,21 +212,47 @@ class CupFlow {
       const excess=Math.max(0,forwardSpeed-1)*spread;
       const returnSpeed=forwardSpeed/(1+.94*excess);
       const lateralRadius=8+4*growth+4*excess*growth;
+      // A moving impact has less time to drive a broad forward current.
+      // Keep the stationary pool's return flow and local cut-through independent.
+      // As lateral motion stops, the low stream spreads radially into the existing pool.
+      const sweepScale=(1-movingContact*(1-.44*spread))*(1-.65*settling);
+      const returnScale=1+.15*movingContact;
       const sweepWidth=contactWidth+2*growth+3*excess*growth;
       for(const k of cells){
         const x=k%n,y=(k/n)|0,rx=x-jx,ry=y-jy,r2=rx*rx+ry*ry;
-        const fall=exposure*(2.05+(4+2.4*excess)*growth)*rate*spread*Math.exp(-r2/(330+500*growth))/(r2+2.4);
+        const fall=radialScale*(1+.45*settling)*exposure*(2.05+(4+2.4*excess)*growth)*rate*spread*Math.exp(-r2/(330+500*growth))/(r2+2.4);
         const wall=Math.min(1,(n/2-1-Math.hypot(x+.5-n/2,y+.5-n/2))/4);
         // Momentum delivered at the free surface lasts while the stream is present.
         // Keep most of it out of the persistent wake after release.
         const along=rx*fxDir+ry*fyDir,side=ry*fxDir-rx*fyDir;
-        const sweep=exposure*(forwardSpeed/(1+.8*excess))*rate*spread*(.64+1.05*growth)*Math.exp(-((along-2)**2/(68+140*growth+70*excess)+(side/sweepWidth)**2));
+        const sweep=forwardScale*sweepScale*exposure*(forwardSpeed/(1+.8*excess))*rate*spread*(.64+1.05*growth)*Math.exp(-((along-2)**2/(68+140*growth+70*excess)+(side/sweepWidth)**2));
         // Counter-rotating return currents along the two flanks of a low pour.
         const flank=Math.sign(side), offset=Math.abs(side)-flankRadius;
-        const turn=exposure*rate*spread*returnSpeed*(.066*(1-growth)+0.045*growth)*Math.exp(-(((along-2)/axialRadius)**2+(offset/lateralRadius)**2));
-        const axial=sweep-turn*offset, lateral=turn*flank*(along-2);
-        a[k]=u[k]+(fall*(rx+.7*side*(-fyDir))+axial*fxDir-lateral*fyDir)*Math.max(0,wall);
-        b[k]=v[k]+(fall*(ry+.7*side*fxDir)+axial*fyDir+lateral*fxDir)*Math.max(0,wall);
+        const turn=(1-.45*settling)*returnScale*exposure*rate*spread*returnSpeed*(.066*(1-growth)+0.045*growth)*Math.exp(-(((along-2)/axialRadius)**2+(offset/lateralRadius)**2));
+        let axial=sweep-turn*offset, lateral=turn*flank*(along-2);
+        if(foldStrength>.0001){
+          // The paired vortices carry the shoulders out, back, then inward.
+          // Both components come from the same stream function so the turn adds no foam.
+          const axialOffset=along-4, left=side-foldOffset-12, right=side-foldOffset+12;
+          const leftCore=Math.exp(-(axialOffset*axialOffset+left*left)/49);
+          const rightCore=Math.exp(-(axialOffset*axialOffset+right*right)/49);
+          const circulation=.085*foldStrength;
+          axial+=circulation*(right*rightCore-left*leftCore);
+          lateral+=circulation*axialOffset*(leftCore-rightCore);
+        }
+        if(rocking>.001){
+          // Paired return currents from one stream function keep the added planar flow divergence-free.
+          const axialOffset=along+2;
+          const leftOffset=side-3,rightOffset=side+3;
+          const leftCore=Math.exp(-((axialOffset/4)**2+(leftOffset/6)**2));
+          const rightCore=Math.exp(-((axialOffset/4)**2+(rightOffset/6)**2));
+          const circulation=.28*(1-.3*settling)*rocking*rate*spread;
+          axial+=circulation*(rightOffset*rightCore-leftOffset*leftCore);
+          lateral+=2.25*circulation*axialOffset*(leftCore-rightCore);
+        }
+        const draw=rate*height*(.35*Math.exp(-r2/25)+1.6*rocking*Math.exp(-r2/60))*Math.max(0,wall);
+        a[k]=u[k]+draw*dx+(fall*(rx+.7*side*(-fyDir))+axial*fxDir-lateral*fyDir)*Math.max(0,wall);
+        b[k]=v[k]+draw*dy+(fall*(ry+.7*side*fxDir)+axial*fyDir+lateral*fxDir)*Math.max(0,wall);
         // Turn outward surface flow along the inside of the cup.
         const nx=(x+.5-n/2)/(n*.5), ny=(y+.5-n/2)/(n*.5);
         const r=Math.hypot(nx,ny);
@@ -197,7 +301,7 @@ class CupFlow {
     const {size:s,n,ink,next,a,b}=this,ratio=n/s;
     const jx=jet?jet.x*s:0, jy=jet?jet.y*s:0;
     const rate=jet?.rate || 0, broad=(1-(jet?.height ?? 0));
-    const radius=s*((.00135+.0009*rate)*(1-broad)+(.003+.015*Math.sqrt(rate)+.037*Math.sqrt(rate)*broad*broad)*broad*broad);
+    const radius=(1-.2*this.sliding)*s*((.00135+.0009*rate)*(1-broad)+(.003+.015*Math.sqrt(rate)+.037*Math.sqrt(rate)*broad*broad)*broad*broad);
     const high=1-broad;
     if(jet && high>.01){
       const pickup=ink[Math.round(jy)*s+Math.round(jx)] || 0;
@@ -206,10 +310,14 @@ class CupFlow {
     const stream=this.stream, weight=1/stream.length;
     const moving=stream.some(seg=>seg.length>1e-6);
     const shearRadius=.012+.026*broad;
+    const tLift=Math.min(1,Math.max(0,(high-.2)/.63));
+    const lift=tLift*tLift*(3-2*tLift);
+    const core=.006*(.45+Math.sqrt(rate)),edge=.028*(.45+Math.sqrt(rate));
+    const reach=lift>0 && moving ? 3*edge+.025 : 0;
     const depositRadius=Math.hypot(radius/s,.65/s);
     const suspendedRadius=Math.hypot(2.4*radius/s,.009*high);
     const toneRadius=Math.max(3.3*radius/s,suspendedRadius);
-    const margin=s*Math.max(shearRadius,toneRadius,depositRadius)+1;
+    const margin=s*Math.max(shearRadius,toneRadius,depositRadius,reach)+1;
     const points=[stream[0].a,...stream.map(seg=>seg.b)];
     const left=s*Math.min(...points.map(p=>p.x))-margin,right=s*Math.max(...points.map(p=>p.x))+margin;
     const top=s*Math.min(...points.map(p=>p.y))-margin,bottom=s*Math.max(...points.map(p=>p.y))+margin;
@@ -221,7 +329,7 @@ class CupFlow {
         const vx=(1-fy)*(a[i]+fx*(a[i+1]-a[i]))+fy*(a[i+n]+fx*(a[i+n+1]-a[i+n]));
         const vy=(1-fy)*(b[i]+fx*(b[i+1]-b[i]))+fy*(b[i+n]+fx*(b[i+n+1]-b[i+n]));
         let traceX=x-vx/ratio,traceY=y-vy/ratio;
-        let dose=0,bubblesDose=0,toneDose=0;
+        let dose=0,rimDose=0,bubblesDose=0,toneDose=0;
         if(rate>0 && x>=left && x<=right && y>=top && y<=bottom){
           for(let j=0;j<stream.length;j++){
             const seg=stream[j],rx=x/s-seg.a.x,ry=y/s-seg.a.y;
@@ -230,10 +338,25 @@ class CupFlow {
             const t=(j+Math.min(1,Math.max(0,along/(seg.length||1))))*weight;
             const taper=jet.finish ? 1-.94*t : 1;
             dose+=weight*taper*footprint(along,side2,seg.length,depositRadius*taper);
+            if(this.sliding>0)rimDose+=weight*footprint(along,side2,seg.length,depositRadius*2.3);
             bubblesDose+=weight*footprint(along,side2,seg.length,suspendedRadius);
             toneDose+=weight*footprint(along,side2,seg.length,toneRadius);
-            const drag=Math.min(1,ink[y*s+x]*2)**2*high*high*.86*footprint(along,side2,seg.length,shearRadius);
+            const drag=(1-lift)*Math.min(1,ink[y*s+x]*2)**2*high*high*.86*footprint(along,side2,seg.length,shearRadius);
             traceX-=s*seg.dx*drag;traceY-=s*seg.dy*drag;
+          }
+          if(lift>0 && moving){
+            // Backtrack the moving contact in reverse order, including across a crema seam.
+            for(let j=stream.length-1;j>=0;j--){
+              const seg=stream[j];
+              if(seg.length<=1e-8)continue;
+              const ox=traceX/s-seg.b.x,oy=traceY/s-seg.b.y;
+              const lead=Math.max(0,Math.min(.025,stream.length*seg.length,ox*seg.ux+oy*seg.uy));
+              const r2=(ox-lead*seg.ux)**2+(oy-lead*seg.uy)**2;
+              if(r2>9*edge*edge)continue;
+              const drag=1-(1-Math.exp(-r2/(core*core)))*(1-.75*Math.exp(-r2/(edge*edge)));
+              traceX-=s*seg.dx*lift*drag;
+              traceY-=s*seg.dy*lift*drag;
+            }
           }
         }
         const sx=Math.min(s-2,Math.max(1,traceX)),sy=Math.min(s-2,Math.max(1,traceY));
@@ -257,6 +380,7 @@ class CupFlow {
         if(rate>0){
           const index=y*s+x,peak=.34+.60*rate;
           this.nextCrema[index]+=(.87-this.nextCrema[index])*rate*broad*.12*toneDose;
+          c*=Math.exp(-.6*rate*this.sliding*Math.max(0,rimDose-dose));
           const thick=moving ? -Math.expm1(-dose*peak) : dose*peak;
           const fine=dose*Math.min(1,.24+.38*rate+.48*this.carry);
           suspended+=(1-suspended)*rate*this.deepShare*(.52-.45*high)*bubblesDose;
@@ -292,26 +416,76 @@ class CupFlow {
     }
   }
 }
-// Every sample is a pitcher pose. Pauses break the stream between pushes.
-const demoDuration=8.85;
+// Lift and thin the stream before crossing the pattern. Keep the thin stream
+// steady through the foam, then taper it only as it reaches the point.
+function lessonCut(progress,startY,endY,startHeight,startRate,cutRate){
+  const lift=Math.min(1,progress/.18);
+  const travel=Math.max(0,(progress-.18)/.82);
+  const shutoff=Math.min(1,(1-travel)/.12);
+  return {
+    x:.5,
+    y:startY+(endY-startY)*travel,
+    height:startHeight+(.94-startHeight)*lift,
+    rate:(startRate+(cutRate-startRate)*lift)*shutoff
+  };
+}
+// Basic solid heart: integrate, lay a single pool, then cut through its centre.
+const demoDuration=6.6;
 function demoJet(t){
-  if(t<2.4)return {x:.50+.065*Math.cos(t*5),y:.5+.065*Math.sin(t*5),rate:.82,height:.95};
-  if(t<2.55)return null;
-  if(t<5.15){
-    const u=(t-2.55)/2.6;
-    return {x:0.41+0.1*u,y:.5+0.13*Math.sin(10*Math.PI*u)*Math.sin(Math.PI*u)**.35,
-      rate:.75,height:0.37};
+  if(t<2.6)return {x:.5+.05*Math.cos(6*t),y:.5+.05*Math.sin(6*t),rate:.79,height:.96};
+  if(t<2.85){
+    const u=(t-2.6)/.25;
+    const x=.5+.05*Math.cos(15.6),y=.5+.05*Math.sin(15.6);
+    return {x:x+(.5-x)*u,y:y+(.30-y)*u,rate:.79+.04*u,height:.96-.91*u};
   }
-  if(t<5.42)return null;
-  if(t<6.40)return {x:0.62-.036*(t-5.42)/.98,y:.5,rate:.77,height:.09};
-  if(t<6.72)return null;
-  if(t<7.72)return {x:0.79-0.015*(t-6.72),y:.5,rate:0.47,height:.14};
-  if(t<8.85){
-    if(t<7.89)return {x:.775+(0.878-.775)*(t-7.72)/.17,y:.5,rate:.055,height:.97};
-    // Pass through both layers from the outer edge of the final bead.
-    const u=(t-7.89)/.96;
-    return {x:0.878-(0.878-0.115)*u,y:.5,rate:.28-.18*u,height:.96};
+  if(t<5.15){
+    const u=(t-2.85)/2.3;
+    return {x:.5,y:.30+.12*u,rate:.83,height:.05};
+  }
+  if(t<6.5){
+    return lessonCut((t-5.15)/1.35,.42,.78,.05,.83,.34);
   }
   return null;
 }
-if(typeof module!=='undefined')module.exports={CupFlow,demoJet};
+function layeredHeartJet(t){
+  if(t<1.95)return {x:.5+.045*Math.cos(5*t),y:.5+.045*Math.sin(5*t),height:.94,rate:.77};
+  if(t<2.2){
+    const u=(t-1.95)/.25;
+    const x=.5+.045*Math.cos(5*1.95),y=.5+.045*Math.sin(5*1.95);
+    return {x:x+(.5-x)*u,y:y+(.40-y)*u,height:.94-(.94-0.2)*u,rate:.77};
+  }
+  if(t<6.1){
+    const u=(t-2.2)/3.9;
+    const envelope=Math.min(1,u*12,(1-u)*12);
+    return {x:.5+0.06*envelope*Math.sin(2*Math.PI*6*u),y:.40+0.02*u,height:0.2,rate:.77};
+  }
+  if(t<6.55)return {x:.5,y:0.42,height:0.2,rate:.77};
+  if(t<7.55){
+    return lessonCut(t-6.55,.42,.79,.2,.77,.22);
+  }
+  return null;
+}
+// Each break lets the spout reposition behind the last petal without leaving a trail.
+function tulipJet(t){
+  if(t<2.35)return {x:.5+.05*Math.cos(t*5),y:.5+.05*Math.sin(t*5),height:.94,rate:.8};
+  if(t<2.55)return null;
+  if(t<4.1){
+    const u=(t-2.55)/1.55;
+    return {x:.5,y:0.48+0.075*u,height:0.09,rate:0.87};
+  }
+  if(t<4.34)return null;
+  if(t<5.59){
+    const u=(t-4.34)/1.25;
+    return {x:.5,y:0.36+0.075*u,height:0.09,rate:0.8};
+  }
+  if(t<5.83)return null;
+  if(t<6.47){
+    const u=(t-5.83)/0.64;
+    return {x:.5,y:0.25+0.045*u,height:0.09,rate:0.62};
+  }
+  if(t<7.37){
+    return lessonCut((t-6.47)/.9,.295,.846,.09,.62,.34);
+  }
+  return null;
+}
+if(typeof module!=='undefined')module.exports={CupFlow,demoJet,layeredHeartJet,tulipJet};

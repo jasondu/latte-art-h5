@@ -1,16 +1,24 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#191b1d"><title>拉花练习台</title><link rel="stylesheet" href="style.css?v=plain-replay"><main><header><button id="demo">▷　看示范</button><button id="history-open">历史</button><svg class="pitcher-preview" viewBox="0 0 84 68" aria-hidden="true" focusable="false">
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#191b1d"><title>拉花练习台</title><link rel="stylesheet" href="style.css?v=stick-long-travel"><main><header><button id="demo">▷　看示范</button><button id="history-open">历史</button><div id="pitcher-height" role="slider" tabindex="0" aria-label="默认壶高，上下拖动奶壶调节" aria-orientation="vertical" title="上下拖动奶壶调节底高" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><svg class="pitcher-preview" viewBox="0 -32 84 128" aria-hidden="true" focusable="false">
 <defs><linearGradient id="steel"><stop stop-color="#748086"/><stop offset=".22" stop-color="#e5e6df"/><stop offset=".44" stop-color="#9da9ab"/><stop offset=".76" stop-color="#ced5d3"/><stop offset="1" stop-color="#667176"/></linearGradient></defs>
-<g id="pitcher-lift"><g id="pitcher-tilt">
+<rect class="pitcher-height-track" x="42" y="3" width="7" height="75" rx="3.5"/>
+<rect class="pitcher-height-fill" x="42" y="7" width="7" height="71" rx="3.5"/>
+<g id="pitcher-lift" transform="translate(0 19.8)"><g id="pitcher-tilt">
 <path d="M57 30 Q77 23 68 43 Q65 50 56 49" fill="none" stroke="#bec8c8" stroke-width="3.8"/>
 <path d="M22 25 L31 29 Q41 25 58 27 L61 53 Q49 61 32 55 L29 36 Z" fill="url(#steel)" stroke="#e5e6df" stroke-width="1.2" stroke-linejoin="round"/>
 <path d="M24 26 L32 31 Q45 34 58 27 Q47 23 32 28 Z" fill="#536064" stroke="#cdd2cd" stroke-width=".9"/>
 <path d="M32 30 Q43 26 55 28 Q46 32 34 32Z" fill="#fff5df"/>
-</g></g></svg></header><div class="table">
+</g></g>
+<text id="pitcher-height-value" x="45.5" y="92" text-anchor="middle">0%</text>
+</svg>
+</div></header><div class="table">
   <div class="vessel"><div class="handle"></div><div class="rim"><canvas id="cup" width="270" height="270" aria-label="互动咖啡杯面，按住注奶，拖动拉花"></canvas><img id="cup-film" hidden alt="杯内回放"></div></div>
   <div class="dock left">
-    <button id="pressure">抬壶 <span id="amount">0%</span></button>
-    <div class="adjust"><button id="base-button" aria-expanded="false" aria-controls="base-pop">底高 <span id="base-value">0%</span></button>
-      <div class="popover" id="base-pop" hidden><input id="base-height" type="range" min="0" max="100" value="0" aria-label="距液面高度"></div></div>
+    <div class="pour-stick">
+      <div id="pour-pad" role="group" tabindex="0" aria-label="注奶摇杆，上推抬壶，右推减奶，松手回正">
+        <span class="stick-thumb" aria-hidden="true"></span>
+      </div>
+      <div class="pad-values"><span>壶高 <b id="amount">0%</b></span><span>流量 <b id="pad-flow">70%</b></span></div>
+    </div>
   </div>
   <div class="dock right">
     <div class="adjust"><button id="flow-button" aria-expanded="false" aria-controls="flow-pop">流量 <span id="milk-value">70%</span></button>
@@ -19,7 +27,8 @@
   </div>
 </div>
 <footer><button id="reset">↺ 新一杯</button><span id="volume"></span><button id="save">保存 ↓</button><button id="replay-open" disabled>▷ 回放</button></footer>
+<dialog id="lessons" aria-labelledby="lessons-title"><div class="sheet-head"><h2 id="lessons-title">拉花示范</h2><button id="lessons-close" aria-label="关闭示范列表">×</button></div><button id="heart-lesson" data-lesson="heart">▷　大白心 · 入门</button><button data-lesson="layered">▷　千层心 · 进阶</button><button data-lesson="tulip">▷　三层郁金香 · 进阶</button></dialog>
 <dialog id="history" aria-labelledby="history-title"><div class="sheet-head"><h2 id="history-title">拉花历史</h2><button id="history-close" aria-label="关闭历史">×</button></div><div id="history-list"></div></dialog>
 <dialog id="viewer" aria-labelledby="viewer-title"><div class="sheet-head"><h2 id="viewer-title">本杯回放</h2><button id="viewer-close" aria-label="关闭">×</button></div><img id="viewer-img" alt="拉花杯面"><button id="history-play">▷ 在杯中回放</button></dialog>
 <p id="archive-error" role="alert" hidden></p>
-<dialog id="card"><img id="photo" alt="我的咖啡拉花"><p>长按图片即可保存</p><button id="close">返回练习</button></dialog></main><script src="fluid.js?v=continuous-height"></script><script src="gpu.js?v=continuous-height"></script><script src="history.js?v=recent-ten"></script><script src="studio.js?v=plain-replay"></script></html>
+<dialog id="card"><img id="photo" alt="我的咖啡拉花"><p>长按图片即可保存</p><button id="close">返回练习</button></dialog></main><script src="fluid.js?v=lesson-pull-through"></script><script src="gpu.js?v=pull-through"></script><script src="history.js?v=recent-ten"></script><script src="studio.js?v=stick-long-travel"></script></html>

@@ -6,9 +6,7 @@ cup.dataset.renderer=gpu?'webgl2':'cpu';
 const flow=gpu??new CupFlow(60,cup.width), picture=gpu?null:ctx.createImageData(flow.size,flow.size);
 const tick=1/30;
 let sample=true, playing=false, count=0, pointer=null;
-let baseHeight=0, userRate=.70, liftHeld=false, height=0, penForce=null;
-const fullLiftMs=500;
-let liftStart=0, liftStartHeight=0;
+let baseHeight=0, userRate=.70, height=0, penForce=null, manualHeight=false;
 let pending=[],strokeTime=0;
 const tickMs=tick*1000;
 const inputBufferMs=2*tickMs;
@@ -23,7 +21,7 @@ function admit(jet,dt){
   if(!jet || jet.rate<=0 || volume>=capacity)return null;
   const added=Math.min(capacity-volume,jet.rate*maxRate*dt);
   volume+=added;
-  return {...jet,forwardSpeed:playing ? .35 : speedFactors[speedIndex],heading:playing?Math.PI:heading*Math.PI/180,rate:added/(maxRate*dt)};
+  return {...jet,forwardSpeed:playing ? speedFactors[1] : speedFactors[speedIndex],heading:playing?Math.PI/2:heading*Math.PI/180,rate:added/(maxRate*dt)};
 }
 const layer=document.createElement('canvas');layer.width=layer.height=cup.width;
 const layerCtx=layer.getContext('2d');
@@ -55,16 +53,19 @@ function paint(){
   ctx.restore();captureCup();el('volume').textContent=Math.round(volume)+' / '+capacity+' mL';
 }
 const pitcherLift=el('pitcher-lift'),pitcherTilt=el('pitcher-tilt');
+const pitcherHeight=el('pitcher-height'),pitcherHeightValue=el('pitcher-height-value');
+const pitcherPreview=pitcherLift.ownerSVGElement;
+const pitcherTravel=pitcherPreview.querySelector('.pitcher-height-fill').height.baseVal.value;
 function showPour(rate){
   pitcherTilt.style.transform='rotate('+ (rate>0 ? -12-48*rate : 0) +'deg)';
 }
 const recordings=new CupHistory(cup,active=>{
   cancelAnimationFrame(frame);frame=0;debt=0;
-  if(!active && (playing||settle||liftHeld))wake();
+  if(!active && (playing||settle))wake();
 });
 let demoSession=false,archiving=false;
 function pose(){
-  return [Math.round(height*100),Math.round(userRate*100),speedIndex,heading,Math.round(volume)];
+  return [Math.round(height*100),Math.round(stickRate()*100),speedIndex,heading,Math.round(volume)];
 }
 function captureCup(){
   if(!demoSession && volume>initialVolume)recordings.capture(pose());
@@ -75,6 +76,12 @@ function startCup(){
   reset();
   recordings.first(pose());
 }
+const lessons={
+  heart:{pour:demoJet,duration:demoDuration},
+  layered:{pour:layeredHeartJet,duration:7.65},
+  tulip:{pour:tulipJet,duration:7.47}
+};
+let activeLesson=lessons.heart;
 async function replaceCup(demo){
   if(archiving || pointer!==null)return;
   archiving=true;
@@ -83,7 +90,7 @@ async function replaceCup(demo){
       await recordings.archive(pose());
     }
     startCup();
-    if(demo){demoSession=true;playing=true;controls();wake()}
+    if(demo){activeLesson=demo;demoSession=true;playing=true;controls();wake()}
     el('archive-error').hidden=true;
   }catch{
     el('archive-error').textContent='历史保存失败，当前作品已保留。请检查浏览器存储空间后重试。';
@@ -91,30 +98,46 @@ async function replaceCup(demo){
   }finally{archiving=false}
 }
 function controls(){
+  pitcherHeight.setAttribute('aria-disabled',playing);
   showPour(target||playing ? lastJet?.rate??0 : 0);
   displayHeight(playing ? (lastJet?.height ?? 0) : height);
+  const rate=demoSession ? (playing ? lastJet?.rate??0 : 0) : stickRate();
+  displayFlow(rate);
+  el('milk-value').textContent=Math.round((demoSession?rate:userRate)*100)+'%';
   el('demo').textContent=playing?'停止示范':'▷　看示范';
 }
 function reset(){
   cancelAnimationFrame(frame);frame=0;pointer=null;pending=[];target=lastJet=null;
-  playing=sample=false;time=debt=settle=count=0;penForce=null;height=liftHeld?liftHeight():baseHeight;volume=initialVolume;impact=phase=0;flow.clear();paint();controls();
+  playing=sample=false;time=debt=settle=count=0;penForce=null;manualHeight=false;height=stickHeight();volume=initialVolume;impact=phase=0;flow.clear();paint();controls();
 }
 function wake(){if(!frame){stamp=performance.now();frame=requestAnimationFrame(loop)}}
 function step(path=null,portion=1,finish=false){
   let jet=null;
   if(playing){
-    jet=demoJet(time);time+=tick;
+    jet=activeLesson.pour(time);
+    if(jet){
+      const start=lastJet??jet;
+      jet.path=Array.from({length:5},(_,i)=>({
+        x:start.x+(jet.x-start.x)*i/4,
+        y:start.y+(jet.y-start.y)*i/4
+      }));
+    }
+    time+=tick;
     displayHeight(jet?.height ?? 0);
-    if(time>=demoDuration){playing=false;lastJet=null;settle=48;controls()}
+    if(time>=activeLesson.duration){playing=false;lastJet=null;settle=48;controls()}
   }else if(target){
 
-    const intended=liftHeld ? 1 : penForce===null ? baseHeight : baseHeight+(1-baseHeight)*(1-penForce);
-    height=liftHeld?liftHeight():height+(intended-height)*.48;
-    displayHeight(height);
+    if(stickY!==0 || penForce===null || manualHeight)height=stickHeight();
+    else height+=(baseHeight+(1-baseHeight)*(1-penForce)-height)*.48;
     const end=path[path.length-1];
-    jet={...end,path,rate:userRate*portion,height,finish};
+    jet={...end,path,rate:stickRate()*portion,height,finish};
   }
   jet=admit(jet,tick);
+  if(playing){
+    const rate=jet?.rate??0;
+    displayFlow(rate);
+    el('milk-value').textContent=Math.round(rate*100)+'%';
+  }
   if(jet){impactPoint=jet;if(!playing)displayHeight(jet.height)}
   impact+=((jet?jet.height*Math.sqrt(jet.rate):0)-impact)*.22;
   phase=(phase+tick*2)%1;
@@ -130,10 +153,9 @@ function step(path=null,portion=1,finish=false){
 }
 function loop(now){
   debt=Math.min(debt+(now-stamp)/1000,2*tick);stamp=now;
-  if(liftHeld && !playing){height=liftHeight(now);displayHeight(height)}
   if(!playing && !target && !settle){
     debt=0;
-    frame=liftHeld && height<1 ? requestAnimationFrame(loop) : 0;
+    frame=0;
     return;
   }
   let changed=false;
@@ -147,7 +169,7 @@ function loop(now){
     debt=0;
   }else while(debt>=tick){step();debt-=tick;changed=true}
   if(changed)paint();
-  frame=(playing||target||settle||(liftHeld&&height<1))?requestAnimationFrame(loop):0;
+  frame=(playing||target||settle)?requestAnimationFrame(loop):0;
 }
 function point(e){
   const r=cup.getBoundingClientRect();
@@ -207,42 +229,126 @@ function release(e){
     }
     paint();
   }
-  recordings.endStroke();pending=[];target=null;pointer=null;penForce=null;height=liftHeld?liftHeight():baseHeight;controls();settle=48;wake();
+  recordings.endStroke();pending=[];target=null;pointer=null;penForce=null;manualHeight=false;height=stickHeight();controls();settle=48;wake();
 }
 cup.onpointerup=cup.onpointercancel=cup.onlostpointercapture=release;
-const pressure=el('pressure');
+const pourPad=el('pour-pad'),flowInput=el('milk-rate');
+const stickRadius=parseFloat(getComputedStyle(pourPad).getPropertyValue('--stick-travel'));
+let padGesture=null;
+let stickX=0,stickY=0;
+const stickKeys=new Set();
+const arrowKeys=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'];
+function stickHeight(){
+  return baseHeight+stickY*(stickY>0?1-baseHeight:baseHeight);
+}
+function stickRate(){
+  return userRate-stickX*(stickX>0?userRate:1-userRate);
+}
 function readPen(event){
   penForce=event.pointerType==='pen' ? Math.max(0,Math.min(1,(event.pressure-.12)/.20)) : null;
 }
 function displayHeight(value){
-  pitcherLift.style.transform='translateY('+(-15*value)+'px)';
-  el('amount').textContent=Math.round(value*100)+'%';
-  if(!demoSession)recordings.settings([Math.round(value*100),...pose().slice(1)]);
+  // At zero, the bottom of the upright pitcher meets the end of the SVG track.
+  pitcherLift.style.transform='translateY('+(19.8-pitcherTravel*value)+'px)';
+  const percent=Math.round(value*100);
+  el('amount').textContent=percent+'%';
+  pitcherHeight.style.setProperty('--height-fill',value);
+  pitcherHeightValue.textContent=percent+'%';
+  if(!demoSession)recordings.settings([percent,...pose().slice(1)]);
 }
-function liftHeight(now=performance.now()){
-  return Math.min(1,liftStartHeight+Math.max(0,now-liftStart)/fullLiftMs);
+function setBaseHeight(value){
+  baseHeight=Math.max(0,Math.min(100,value))/100;
+  pitcherHeight.setAttribute('aria-valuenow',Math.round(baseHeight*100));
+  height=stickHeight();
+  manualHeight=pointer!==null;
+  if(!playing)displayHeight(height);
 }
-function setLift(value){
-  if(value===liftHeld)return;
-  if(value){liftStart=performance.now();liftStartHeight=height}
-  liftHeld=value;
-  pressure.classList.toggle('active',value);
-  if(value)wake();
-  else if(!target && !playing){height=baseHeight;displayHeight(height)}
-}
-pressure.onpointerdown=event=>{
-  event.preventDefault();
-  pressure.setPointerCapture(event.pointerId);
-  setLift(true);
+let pitcherDrag=null;
+pitcherHeight.onpointerdown=e=>{
+  if(playing || pitcherDrag || e.button!==0)return;
+  const scale=pitcherPreview.getScreenCTM()?.d;
+  if(!scale)return;
+  pitcherDrag={id:e.pointerId,y:e.clientY,travel:pitcherTravel*scale};
+  pitcherHeight.setPointerCapture(e.pointerId);
 };
-pressure.onpointerup=pressure.onpointercancel=pressure.onlostpointercapture=()=>setLift(false);
-pressure.onkeydown=event=>{if(event.code==='Space'){event.preventDefault();setLift(true)}};
-window.addEventListener('keyup',event=>{if(event.code==='Space')setLift(false)});
-window.addEventListener('blur',()=>setLift(false));
-el('base-height').oninput=event=>{
-  baseHeight=Number(event.target.value)/100;
-  el('base-value').textContent=event.target.value+'%';
-  if(!playing && !target && !liftHeld){height=baseHeight;displayHeight(height)}
+function movePitcher(e){
+  if(playing || pitcherDrag?.id!==e.pointerId)return;
+  const delta=pitcherDrag.y-e.clientY;
+  pitcherDrag.y=e.clientY;
+  if(delta)setBaseHeight((baseHeight+delta/pitcherDrag.travel)*100);
+}
+function endPitcherDrag(e){
+  if(pitcherDrag?.id===e.pointerId)pitcherDrag=null;
+}
+pitcherHeight.onpointermove=movePitcher;
+pitcherHeight.onpointerup=e=>{movePitcher(e);endPitcherDrag(e)};
+pitcherHeight.onpointercancel=pitcherHeight.onlostpointercapture=endPitcherDrag;
+pitcherHeight.onkeydown=e=>{
+  if(playing)return;
+  const value=baseHeight*100;
+  switch(e.key){
+    case 'ArrowUp':case 'ArrowRight':setBaseHeight(value+5);break;
+    case 'ArrowDown':case 'ArrowLeft':setBaseHeight(value-5);break;
+    case 'Home':setBaseHeight(0);break;
+    case 'End':setBaseHeight(100);break;
+    default:return;
+  }
+  e.preventDefault();
+};
+pourPad.onpointerdown=e=>{
+  if(padGesture || e.button!==0)return;
+  e.preventDefault();
+  stickKeys.clear();
+  padGesture={id:e.pointerId,x:e.clientX,y:e.clientY};
+  pourPad.setPointerCapture(e.pointerId);
+  pourPad.classList.add('active');
+  setStick(0,0);
+};
+function setStick(x,y){
+  const distance=Math.hypot(x,y);
+  const visualScale=stickRadius/Math.max(stickRadius,distance);
+  pourPad.style.setProperty('--stick-x',x*visualScale+'px');
+  pourPad.style.setProperty('--stick-y',-y*visualScale+'px');
+
+  // Keep the thumb on a circle, but let both controls reach full travel at a diagonal.
+  const reach=Math.min(1,distance/stickRadius);
+  const axisLimit=.9*Math.max(Math.abs(x),Math.abs(y)) || 1;
+  stickX=reach*Math.max(-1,Math.min(1,x/axisLimit));
+  stickY=reach*Math.max(-1,Math.min(1,y/axisLimit));
+  if(playing)return;
+  height=stickHeight();
+  displayHeight(height);
+  displayFlow(stickRate());
+}
+function movePad(e){
+  if(padGesture?.id!==e.pointerId)return;
+  setStick(e.clientX-padGesture.x,padGesture.y-e.clientY);
+}
+pourPad.onpointermove=movePad;
+function endPad(e){
+  if(padGesture?.id!==e.pointerId)return;
+  padGesture=null;
+  pourPad.classList.remove('active');
+  setStick(0,0);
+}
+pourPad.onpointerup=pourPad.onpointercancel=pourPad.onlostpointercapture=endPad;
+function updateStickKeys(){
+  pourPad.classList.toggle('active',stickKeys.size>0);
+  const x=Number(stickKeys.has('ArrowRight'))-Number(stickKeys.has('ArrowLeft'));
+  const y=Number(stickKeys.has('ArrowUp'))-Number(stickKeys.has('ArrowDown'));
+  setStick(x*stickRadius,y*stickRadius);
+}
+pourPad.onkeydown=pourPad.onkeyup=e=>{
+  if(padGesture || !arrowKeys.includes(e.key))return;
+  e.preventDefault();
+  if(e.type==='keydown')stickKeys.add(e.key);
+  else stickKeys.delete(e.key);
+  updateStickKeys();
+};
+pourPad.onblur=()=>{
+  if(!stickKeys.size)return;
+  stickKeys.clear();
+  updateStickKeys();
 };
 el('speed').onclick=()=>{
   speedIndex=(speedIndex+1)%3;recordings.settings(pose());
@@ -254,9 +360,20 @@ el('heading').onclick=()=>{
   el('heading').textContent=['→','↓','←','↑'][index];
   el('heading').setAttribute('aria-label','壶嘴朝向：向'+['右','下','左','上'][index]);
 };
-el('milk-rate').oninput=event=>{
-  userRate=Number(event.target.value)/100;recordings.settings(pose());
-  el('milk-value').textContent=event.target.value+'%';
+function setFlow(value){
+  userRate=Math.max(0,Math.min(100,value))/100;
+  flowInput.value=Math.round(userRate*100);
+  if(!playing){
+    el('milk-value').textContent=flowInput.value+'%';
+    displayFlow(stickRate());
+  }
+}
+function displayFlow(rate){
+  el('pad-flow').textContent=Math.round(rate*100)+'%';
+}
+flowInput.oninput=()=>{
+  setFlow(flowInput.valueAsNumber);
+  if(!demoSession)recordings.settings(pose());
 };
 let openAdjust=null;
 function closeAdjust(){
@@ -304,7 +421,6 @@ function setupAdjust(button,input){
   input.onpointerup=()=>{closeAdjust();button.focus()};
 }
 setupAdjust(el('flow-button'),el('milk-rate'));
-setupAdjust(el('base-button'),el('base-height'));
 document.addEventListener('pointerdown',e=>{
   if(openAdjust && !openAdjust.parentElement.contains(e.target))closeAdjust();
 },true);
@@ -314,7 +430,12 @@ document.addEventListener('keydown',e=>{
 el('reset').onclick=()=>replaceCup(false);
 el('demo').onclick=()=>{
   if(playing){playing=false;settle=20;controls();return}
-  replaceCup(true);
+  el('lessons').showModal();
+};
+el('lessons-close').onclick=()=>el('lessons').close();
+for(const button of el('lessons').querySelectorAll('[data-lesson]'))button.onclick=()=>{
+  el('lessons').close();
+  replaceCup(lessons[button.dataset.lesson]);
 };
 el('save').onclick=()=>{
   const out=document.createElement('canvas');out.width=out.height=880;

@@ -4,12 +4,16 @@ main{--size:min(calc(100vw - 16px),484px);max-width:500px;min-height:100svh;marg
 header,footer,.row{display:flex;align-items:center;justify-content:space-between}
 header{padding:0 5px 6px}
 button{font:inherit;color:inherit;min-height:44px;border:1px solid #625b54;background:#28292b;border-radius:24px;padding:0 12px;cursor:pointer;white-space:nowrap}
-button:focus-visible,input:focus-visible{outline:2px solid #ffe4bd;outline-offset:2px}
-.pitcher-preview{width:64px;height:50px;pointer-events:none}
-#pitcher-lift{transition:transform 65ms linear}
+button:focus-visible,input:focus-visible,#pour-pad:focus-visible,#pitcher-height:focus-visible{outline:2px solid #ffe4bd;outline-offset:2px}
+#pitcher-height{--height-fill:0;flex:none;touch-action:none;user-select:none;cursor:ns-resize}
+#pitcher-height[aria-disabled=true]{cursor:default}
+.pitcher-preview{display:block;width:76px;height:116px;pointer-events:none}
+.pitcher-height-track{fill:#64544a}
+.pitcher-height-fill{fill:#edc59d;transform:scaleY(var(--height-fill));transform-origin:50% 100%;transform-box:fill-box}
+#pitcher-height-value{fill:#eddbc8;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
 #pitcher-tilt{transform-origin:41px 39px;transition:transform 160ms ease-out}
-@media(prefers-reduced-motion:reduce){#pitcher-lift,#pitcher-tilt{transition:none}}
-.table{position:relative;padding-bottom:max(80px,calc(var(--size)*.17))}
+@media(prefers-reduced-motion:reduce){#pitcher-tilt{transition:none}}
+.table{--stick-travel:46px;--stick-thumb-size:34px;--stick-diameter:calc(2 * var(--stick-travel) + var(--stick-thumb-size) + 2px);position:relative;padding-bottom:calc(var(--stick-diameter) - 8px)}
 .vessel,.rim{width:var(--size);height:var(--size);position:relative;margin:auto}
 .rim{padding:calc(var(--size)*.047);border-radius:50%;background:linear-gradient(135deg,#fff5eb,#e8cfc2 50%,#c5a99c);box-shadow:inset 1px 2px 3px white,inset -2px -3px 5px #a38b80,0 16px 21px #08080870}
 .handle{position:absolute;top:94%;left:43.25%;width:13.5%;height:18%;border-radius:0 0 40% 40%;background:linear-gradient(90deg,#c6aea2,#eddbd0,#c2aba0);box-shadow:2px 5px 8px #08080855}
@@ -18,8 +22,14 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffe4bd;outline-offse
 .left{left:2px;justify-items:start}.right{right:2px;justify-items:end}
 .row{gap:3px}
 .dock button{font-size:14px;font-variant-numeric:tabular-nums;padding:0 10px}
-#pressure{touch-action:none;background:#ecd9bf;color:#412e1c;font-weight:700;min-width:98px}
-#pressure.active{background:#ffedda}
+.pour-stick{display:flex;align-items:flex-end;gap:7px}
+#pour-pad{--stick-x:0px;--stick-y:0px;position:relative;width:var(--stick-diameter);height:var(--stick-diameter);border-radius:50%;touch-action:none;cursor:grab;border:1px solid #746657;background:radial-gradient(circle,#514338 0 45%,#242324 47% 65%,#383331 67%);box-shadow:inset 0 2px 5px #0008,0 2px 6px #0006}
+#pour-pad.active{cursor:grabbing;border-color:#b29477}
+.stick-thumb{position:absolute;top:50%;left:50%;width:var(--stick-thumb-size);height:var(--stick-thumb-size);margin:calc(var(--stick-thumb-size) / -2);border:1px solid #e4ceb1;border-radius:50%;background:radial-gradient(circle at 40% 30%,#f3dfc6,#b89370 90%);box-shadow:inset 0 0 0 4px #6a503b33,0 4px 7px #0009;pointer-events:none;transform:translate(var(--stick-x),var(--stick-y));transition:transform 120ms ease-out}
+#pour-pad.active .stick-thumb{transition:none}
+@media(prefers-reduced-motion:reduce){.stick-thumb{transition:none}}
+.pad-values{display:grid;gap:2px;padding-bottom:3px;color:#e9d8c6;font-size:12px;font-variant-numeric:tabular-nums}
+.pad-values>span{display:flex;justify-content:space-between;gap:4px;white-space:nowrap}
 #heading{width:44px;padding:0;font-size:21px}
 .adjust{position:relative}
 .adjust button{touch-action:none}
@@ -45,3 +55,5 @@ dialog{background:#292a2b;color:white;text-align:center;border:1px solid #736152
 .rim>#cup,.rim>#cup-film{grid-area:1 / 1;width:100%;height:100%;min-width:0;min-height:0}
 #cup-film{position:relative;border-radius:50%;pointer-events:none}
 #cup-film[hidden]{display:none}
+
+#lessons [data-lesson]{display:block;width:100%;text-align:left;margin:.5rem 0}

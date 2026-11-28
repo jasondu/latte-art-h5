@@ -1,0 +1,17 @@
+*{box-sizing:border-box}body{margin:0;background:#16181a;color:#f4ece2;font-family:Inter,-apple-system,'PingFang SC',sans-serif}main{max-width:500px;min-height:100svh;margin:auto;padding:24px 24px max(22px,env(safe-area-inset-bottom));display:flex;flex-direction:column;background:radial-gradient(ellipse at 35% 50%,#333437,#1e2022 64%,#191b1d)}header,.readout,.actions{display:flex;align-items:center;justify-content:space-between}header b{font:700 14px Georgia;letter-spacing:.15em}header b span,small{color:#e1ad88}button{cursor:pointer;color:inherit;background:transparent;border:none;font:inherit;font-size:14px;min-height:44px}#demo{border:1px solid #55504b;border-radius:24px;padding:0 15px}.title{margin-top:clamp(14px,4vh,40px)}small{font-size:12px;letter-spacing:.15em}h1{font:600 clamp(30px,7vw,42px) 'Songti SC','STSong',serif;letter-spacing:.07em;margin:7px 0}.title p{color:#d1c4b8;font-size:14px;line-height:1.55;margin:0;min-height:2em}.table{flex:1;display:grid;justify-items:center;align-content:center;gap:calc(var(--size)*.12 + 10px);margin-inline:-16px;padding:16px 0 12px;--size:min(calc(100vw - 16px),484px)}.rim{width:var(--size);aspect-ratio:1;padding:calc(var(--size)*.047);background:linear-gradient(135deg,#fff5eb,#e8cfc2 50%,#c5a99c);box-shadow:inset 1px 2px 3px white,inset -2px -3px 5px #a38b80,0 16px 21px #08080870;border-radius:50%;position:relative}.handle{width:calc(var(--size)*.135);height:calc(var(--size)*.18);background:linear-gradient(90deg,#c6aea2,#eddbd0,#c2aba0);border-radius:0 0 40% 40%;position:absolute;top:calc(50% + var(--size)*.45 - 9px);box-shadow:2px 5px 8px #08080855}#cup{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:50%;box-shadow:0 0 2px 2px #8c6550}.readout{font-size:12px;color:#c2b3a5;padding:0 3px 12px}.panel{border-top:1px solid #494541;padding-top:14px}.actions{margin-top:6px}.actions button{color:#d8c4b3}dialog{background:#292a2b;color:white;text-align:center;border:1px solid #736152;border-radius:18px;width:min(90vw,400px)}dialog::backdrop{background:#000a}dialog img{width:100%;border-radius:12px}dialog p{font-size:13px}
+
+#cup{background:#955a38 url(sample.jpg) center/cover;cursor:crosshair;-webkit-touch-callout:none}
+
+
+.vessel{position:relative;display:grid;place-items:center}
+.handle{top:94%}
+.flow-control{display:flex;align-items:center;justify-content:center;gap:10px;color:#dfc8b2;font-size:12px;user-select:none;-webkit-user-select:none}
+.flow-control output{margin:0;color:#fff0de;font:600 14px/1.2 ui-monospace,monospace}
+#pressure{width:84px;height:44px;border-radius:22px;background:#ecd9bf;color:#412e1c;font-weight:700;touch-action:none;user-select:none;-webkit-touch-callout:none}
+#pressure.active{background:#ffedda;transform:scale(.95)}
+#force{width:40px;height:10px;accent-color:#ecd9bf}
+#pressure-mode{font-size:10px;white-space:nowrap}
+.milk-rate{display:flex;align-items:center;gap:12px;font-size:13px}.milk-rate input{flex:1;min-width:0;accent-color:#ecd9bf}.milk-rate output{min-width:40px;text-align:right}
+#amount{font-size:12px}
+.milk-rate + .milk-rate{margin-top:10px}.milk-rate input{min-height:24px}
+.heading{justify-content:space-between}.heading select{color:inherit;background:#292a2b;border:1px solid #62574e;border-radius:8px;padding:6px 10px;font:inherit}

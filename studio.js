@@ -51,7 +51,12 @@ function paint(){
   ctx.restore();el('volume').textContent=Math.round(volume)+' / '+capacity+' mL';
   if(volume>=capacity)el('state').textContent='已满杯';
 }
+const pitcherLift=el('pitcher-lift'),pitcherTilt=el('pitcher-tilt');
+function showPour(rate){
+  pitcherTilt.style.transform='rotate('+ (rate>0 ? -12-48*rate : 0) +'deg)';
+}
 function controls(){
+  showPour(target||playing ? lastJet?.rate??0 : 0);
   el('count').textContent=sample?'示范成品':playing?'手法演示':'已倒奶 '+count+' 次';
   el('state').textContent=volume>=capacity?'已满杯':playing?'正在演示':height>.5?'细流收线':'低壶铺花';
   displayHeight(playing ? (lastJet?.height ?? 0) : height);
@@ -87,6 +92,7 @@ function step(){
     jet.dx=continuous?Math.max(-2,Math.min(2,(jet.x-lastJet.x)*(flow.n??60))):0;
     jet.dy=continuous?Math.max(-2,Math.min(2,(jet.y-lastJet.y)*(flow.n??60))):0;
   }
+  showPour(jet?.rate??0);
   flow.step(jet);lastJet=jet;
   if(!playing&&!target)settle=Math.max(0,settle-1);
 }
@@ -134,6 +140,7 @@ function readPen(event){
   penForce=event.pointerType==='pen' ? Math.max(0,Math.min(1,(event.pressure-.12)/.20)) : null;
 }
 function displayHeight(value){
+  pitcherLift.style.transform='translateY('+(-15*value)+'px)';
   el('amount').textContent=Math.round(value*100)+'%';
   el('force').value=value*100;
   el('pressure-mode').textContent=penForce!==null?'笔压控高':'壶嘴高度';

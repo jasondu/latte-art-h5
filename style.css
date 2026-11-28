@@ -15,3 +15,9 @@
 #amount{font-size:12px}
 .milk-rate + .milk-rate{margin-top:10px}.milk-rate input{min-height:24px}
 .heading{justify-content:space-between}.heading select{color:inherit;background:#292a2b;border:1px solid #62574e;border-radius:8px;padding:6px 10px;font:inherit}
+
+header .pitcher-preview{width:clamp(52px,16vw,72px);height:54px;flex:none;pointer-events:none}
+header #demo{margin-left:auto}
+#pitcher-lift{transition:transform 65ms linear}
+#pitcher-tilt{transform-origin:41px 39px;transition:transform 160ms ease-out}
+@media(prefers-reduced-motion:reduce){#pitcher-lift,#pitcher-tilt{transition:none}}

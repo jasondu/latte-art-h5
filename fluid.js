@@ -19,7 +19,7 @@ function cremaTone(x,y){
 // Depth-averaged surface flow. Velocities are measured in coarse cells per fixed step.
 class CupFlow {
   constructor(n=60,size=270) {
-    this.bulk=0;this.surfaceShare=1;this.carry=0;
+    this.poolLoad=0;this.bulk=0;this.surfaceShare=1;this.carry=0;
     this.n=n; this.size=size;
     const grid=()=>new Float32Array(n*n);
     this.plume=grid();this.nextPlume=grid();this.u=grid(); this.v=grid(); this.a=grid(); this.b=grid();
@@ -40,7 +40,7 @@ class CupFlow {
       if(Math.hypot(x+.5-n/2,y+.5-n/2)<n/2-1.2){this.mask[k]=1;this.cells.push(k)}
     }
   }
-  clear(){this.crema.set(this.cremaSeed);this.nextCrema.set(this.cremaSeed);this.bulk=0;this.surfaceShare=1;this.carry=0;for(const f of [this.plume,this.nextPlume,this.u,this.v,this.a,this.b,this.p,this.q,this.ink,this.next,this.suspended,this.nextSuspended])f.fill(0)}
+  clear(){this.crema.set(this.cremaSeed);this.nextCrema.set(this.cremaSeed);this.poolLoad=0;this.bulk=0;this.surfaceShare=1;this.carry=0;for(const f of [this.plume,this.nextPlume,this.u,this.v,this.a,this.b,this.p,this.q,this.ink,this.next,this.suspended,this.nextSuspended])f.fill(0)}
   step(jet){this.solveVelocity(jet);this.transport(jet)}
   solveVelocity(jet){
     const {n,mask,u,v,a,b,div,cells}=this;
@@ -109,7 +109,15 @@ class CupFlow {
     }
     // A vertical jet adds surface area. Superpose its spreading field on the
     // pressure-projected horizontal flow; taper the source at the cup wall.
+    // Accumulated low-pour volume widens the return path. Moving the spout
+    // feeds a different patch, and lifting it rapidly ends surface forcing.
+    this.poolLoad*=rate>0 ? Math.exp(-.012-.22*Math.hypot(dx,dy)-.32*height) : .7;
+    this.poolLoad+=rate*spread;
     if(rate>0){
+      const growth=this.poolLoad/(this.poolLoad+28);
+      const flankRadius=8+11*growth;
+      const axialRadius=8+9*growth;
+      const lateralRadius=8+4*growth;
       for(const k of cells){
         const x=k%n,y=(k/n)|0,rx=x-jx,ry=y-jy,r2=rx*rx+ry*ry;
         const fall=2.05*rate*spread*Math.exp(-r2/330)/(r2+2.4);
@@ -117,10 +125,10 @@ class CupFlow {
         // Momentum delivered at the free surface lasts while the stream is present.
         // Keep most of it out of the persistent wake after release.
         const along=rx*fxDir+ry*fyDir,side=ry*fxDir-rx*fyDir;
-        const sweep=forwardSpeed*rate*spread*.64*Math.exp(-((along-2)**2/68+(side/contactWidth)**2));
+        const sweep=forwardSpeed*rate*spread*.64*Math.exp(-((along-2)**2/(68+140*growth)+(side/(contactWidth+2*growth))**2));
         // Counter-rotating return currents along the two flanks of a low pour.
-        const flank=Math.sign(side), offset=Math.abs(side)-8;
-        const turn=rate*spread*forwardSpeed*.078*Math.exp(-((along-2)**2+offset**2)/64);
+        const flank=Math.sign(side), offset=Math.abs(side)-flankRadius;
+        const turn=rate*spread*forwardSpeed*(.078-.019*growth)*Math.exp(-(((along-2)/axialRadius)**2+(offset/lateralRadius)**2));
         const axial=sweep-turn*offset, lateral=turn*flank*(along-2);
         a[k]=u[k]+(fall*(rx+.7*side*(-fyDir))+axial*fxDir-lateral*fyDir)*Math.max(0,wall);
         b[k]=v[k]+(fall*(ry+.7*side*fxDir)+axial*fyDir+lateral*fxDir)*Math.max(0,wall);
@@ -204,7 +212,7 @@ class CupFlow {
     for(let i=0;i<ink.length;i++){
       const x=i%s/s-.5,y=(i/s|0)/s-.5,r=x*x+y*y;
       const c=ink[i],milk=c*c*(3-2*c),g=grain[i];
-      const light=9+34*(this.crema[i]-.5)-30*r-7*x-6*y+(g-.5)*4;
+      const light=9+47*(this.crema[i]-.5)-30*r-7*x-6*y+(g-.5)*4;
       const rim=Math.max(0,(r-.221)*190);
       const local=this.plume[Math.floor((y+.5)*this.n)*this.n+Math.floor((x+.5)*this.n)];
       const base=[144+48*local+light+rim+52*this.bulk,75+54*local+light+rim+70*this.bulk,40+50*local+light*.75+rim+66*this.bulk];

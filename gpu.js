@@ -60,7 +60,7 @@ class GPUCup {
       float grain=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
       vec3 espresso=mix(vec3(.55,.29,.12),vec3(.72,.45,.22),smoothstep(.06,.48,r));
       espresso=mix(espresso,vec3(.84,.65,.49),clamp(bulk+.66*texture(state,uv).r,0.,1.));
-      espresso+=vec3(.15,.112,.075)*(texture(state,uv).a-.5);
+      espresso+=vec3(.21,.157,.105)*(texture(state,uv).a-.5);
       color=vec4(mix(espresso,vec3(.995,.967,.89),smoothstep(.008,.82,foam))+(grain-.5)*.013,1);
     }`);
     this.bulkLocation=gl.getUniformLocation(this.display,'bulk');

@@ -20,22 +20,47 @@ class GPUCup {
       return p;
     };
     this.update=program(`
-      uniform vec2 start,end;
-      uniform float rate,height,finish,surfaceShare;
+      uniform vec2 path[5];
+      uniform int segments;
+      float footprint(float along,float side2,float span,float r){
+        float r2=r*r,peak=1.-side2/r2;
+        if(peak<=0.)return 0.;
+        if(span<1e-8)return peak;
+        float reach=r*sqrt(peak),lo=max(-reach,-along),hi=min(reach,span-along);
+        return hi>lo ? (hi-lo)/span*(peak-(hi*hi+hi*lo+lo*lo)/(3.*r2)) : 0.;
+      }
+      uniform float rate,height,finish,surfaceShare,deepShare;
       uniform sampler2D field;
       void main(){
-        vec2 seg=end-start;
-        float t=clamp(dot(uv-start,seg)/max(dot(seg,seg),1e-10),0.,1.);
-        float d=length(uv-start-t*seg);
         vec2 drift=(texture(field,vec2(uv.x,1.-uv.y)).rg*255.-128.)/32./60.;
         drift.y=-drift.y;
         float thickness=texture(state,uv).z;
         float broad=1.-height;
-        float shearWidth=.006+.019*broad;
-        float shearStrength=height*height*(.76+.12*broad);
-        vec2 trace=uv-drift*(1.-.18*thickness)-shearStrength*seg*exp(-d/shearWidth);
-        float c=texture(state,trace).z;
         vec2 sz=vec2(textureSize(state,0)),px=1./sz;
+        float radius=(.003+(.015+.037*broad*broad)*sqrt(rate))*broad*broad+(.00135+.0009*rate)*height;
+        float depositRadius=length(vec2(radius,.65*px.x));
+        float suspendedRadius=length(vec2(2.4*radius,.009*height));
+        float toneRadius=max(3.3*radius,suspendedRadius);
+        vec2 trace=uv-drift*(1.-.18*thickness);
+        float dose=0.,bubbleDose=0.,toneDose=0.,weight=1./float(segments);
+        bool moving=false;
+        for(int j=0;j<4;j++){
+          if(j>=segments || rate<=0.)break;
+          vec2 line=path[j+1]-path[j],delta=uv-path[j];
+          float span=length(line);
+          vec2 dir=line/max(span,1e-8);
+          float along=dot(delta,dir),side=dot(delta,vec2(-dir.y,dir.x));
+          float side2=span<1e-8 ? dot(delta,delta) : side*side;
+          float t=(float(j)+clamp(along/max(span,1e-8),0.,1.))*weight;
+          float taper=1.-finish*.94*t;
+          dose+=weight*taper*footprint(along,side2,span,depositRadius*taper);
+          bubbleDose+=weight*footprint(along,side2,span,suspendedRadius);
+          toneDose+=weight*footprint(along,side2,span,toneRadius);
+          float pickup=clamp(thickness*2.,0.,1.);
+          trace-=line*pickup*pickup*height*height*.86*footprint(along,side2,span,.012+.026*broad);
+          moving=moving || span>1e-6;
+        }
+        float c=texture(state,trace).z;
         vec2 f=fract(trace*sz-.5), near=(floor(trace*sz)+.5)*px;
         float mid=texture(state,near).z;
         vec2 lap=vec2(texture(state,near+vec2(px.x,0)).z+texture(state,near-vec2(px.x,0)).z,
@@ -45,29 +70,28 @@ class GPUCup {
                             texture(state,origin+vec2(0,px.y)).z,texture(state,origin+px).z);
         c=clamp(c-.45*dot(f*(1.-f),lap),min(min(neighbors.x,neighbors.y),min(neighbors.z,neighbors.w)),
                  max(max(neighbors.x,neighbors.y),max(neighbors.z,neighbors.w)));
-        float radius=(.003+(.015+.037*broad*broad)*sqrt(rate))*broad*broad+(.00135+.0009*rate)*height;
-        float thick=max(0.,1.-dot(uv-end,uv-end)/(radius*radius))*(.34+.60*rate);
-        float fine=clamp((radius*(1.-finish*.94*t)-d)*sz.x+.5,0.,1.)*(.24+.38*rate);
+        float opticalDepth=dose*(.34+.60*rate);
+        float thick=moving ? 1.-exp(-opticalDepth) : opticalDepth;
+        float fine=dose*(.24+.38*rate);
         float suspended=texture(state,trace).g;
-        float depth=dot(uv-end,uv-end)/(radius*radius);
-        suspended+=(1.-suspended)*rate*(1.-surfaceShare)*(.52-.45*height)*exp(-.35*depth);
+        suspended+=(1.-suspended)*rate*deepShare*(.52-.45*height)*bubbleDose;
         float rise=suspended*.085;
         c=mix(c,1.,step(.00001,rate)*surfaceShare*mix(thick,fine,height));
         // A little mixed coffee travels beneath the visible foam at the impact.
         float tone=texture(state,trace).a;
-        float blend=rate*broad*.12*exp(-.18*depth);
+        float blend=rate*broad*.12*toneDose;
         color=vec4(texture(field,vec2(uv.x,1.-uv.y)).b,suspended-rise,mix(c,1.,rise),mix(tone,.87,blend));
       }`);
     this.display=program(`uniform float bulk; void main(){
       float foam=texture(state,uv).z,r=length(uv-.5);
       float grain=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
       vec3 espresso=mix(vec3(.55,.29,.12),vec3(.72,.45,.22),smoothstep(.06,.48,r));
-      espresso=mix(espresso,vec3(.84,.65,.49),clamp(bulk+.66*texture(state,uv).r,0.,1.));
+      espresso=mix(espresso,vec3(.84,.65,.49),clamp(bulk+.85*(1.-exp(-3.*texture(state,uv).r)),0.,1.));
       espresso+=vec3(.21,.157,.105)*(texture(state,uv).a-.5);
       color=vec4(mix(espresso,vec3(.995,.967,.89),smoothstep(.008,.82,foam))+(grain-.5)*.013,1);
     }`);
     this.bulkLocation=gl.getUniformLocation(this.display,'bulk');
-    this.uniforms=Object.fromEntries(['start','end','field','rate','height','finish','surfaceShare'].map(k=>[k,gl.getUniformLocation(this.update,k)]));
+    this.uniforms=Object.fromEntries(['path[0]','segments','field','rate','height','finish','surfaceShare','deepShare'].map(k=>[k,gl.getUniformLocation(this.update,k)]));
     this.targets=[0,1].map(()=>{
       const tex=gl.createTexture(),fb=gl.createFramebuffer();
       gl.bindTexture(gl.TEXTURE_2D,tex);
@@ -102,9 +126,12 @@ class GPUCup {
     const gl=this.gl,u=this.uniforms,dt=1/30;
     const x=jet?.x??0,y=1-(jet?.y??0),sx=jet?.fromX??x,sy=1-(jet?.fromY??jet?.y??0);
     gl.useProgram(this.update);
-    gl.uniform2f(u.start,sx,sy);gl.uniform2f(u.end,x,y);
+    const points=jet?.path ?? [{x:sx,y:1-sy},{x,y:1-y}];
+    gl.uniform2fv(u['path[0]'],new Float32Array(points.flatMap(p=>[p.x,1-p.y])));
+    gl.uniform1i(u.segments,points.length-1);
     gl.uniform1f(u.rate,jet?.rate??0);gl.uniform1f(u.height,jet?.height??0);gl.uniform1f(u.finish,jet?.finish?1:0);
     this.motion.solveVelocity(jet);
+    gl.uniform1f(u.deepShare,this.motion.deepShare);
     gl.uniform1f(u.surfaceShare,this.motion.surfaceShare);
     for(let k=0;k<this.motion.a.length;k++){
       this.packed[4*k]=Math.round(128+32*this.motion.a[k]);

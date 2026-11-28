@@ -16,6 +16,23 @@ function cremaTone(x,y){
     +.085*cremaNoise(31*(.8*x+.6*y)+17,31*(.8*y-.6*x)-9)
     +.045*cremaNoise(68*x+7,68*y+3);
 }
+// Each segment spans an equal time interval. Integrating the moving footprint
+// keeps a fast stroke continuous and gives a stationary segment its full dose.
+function streamSegments(jet){
+  const end=jet ?? {x:0,y:0};
+  const points=jet?.path ?? [{x:jet?.fromX??end.x,y:jet?.fromY??end.y},end];
+  return points.slice(1).map((b,i)=>{
+    const a=points[i],dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
+    return {a,b,dx,dy,length,ux:length?dx/length:0,uy:length?dy/length:0};
+  });
+}
+function footprint(along,side2,span,r){
+  const r2=r*r,peak=1-side2/r2;
+  if(peak<=0)return 0;
+  if(span<1e-8)return peak;
+  const reach=r*Math.sqrt(peak),lo=Math.max(-reach,-along),hi=Math.min(reach,span-along);
+  return hi>lo ? (hi-lo)/span*(peak-(hi*hi+hi*lo+lo*lo)/(3*r2)) : 0;
+}
 // Depth-averaged surface flow. Velocities are measured in coarse cells per fixed step.
 class CupFlow {
   constructor(n=60,size=270) {
@@ -44,7 +61,10 @@ class CupFlow {
   step(jet){this.solveVelocity(jet);this.transport(jet)}
   solveVelocity(jet){
     const {n,mask,u,v,a,b,div,cells}=this;
-    const jx=jet?jet.x*n-.5:0,jy=jet?jet.y*n-.5:0;
+    // Centre the forcing footprint on the part of the stream in this step.
+    this.stream=streamSegments(jet);
+    const impact=jet?.path?.[2] ?? jet;
+    const jx=impact?impact.x*n-.5:0,jy=impact?impact.y*n-.5:0;
     const rate=jet?.rate||0, dx=jet?.dx||0,dy=jet?.dy||0;
     const forwardSpeed=jet?.forwardSpeed ?? 1;
     const direction=jet?.heading ?? Math.PI;
@@ -54,27 +74,19 @@ class CupFlow {
     const penetration=height*height*(3-2*height);
     const stroke=Math.min(1,Math.hypot(dx,dy));
     // Less foam stays at a moving, raised impact point than at a stationary pour.
-    this.surfaceShare=(1-penetration*penetration*(.96+.03*rate))*(1-stroke*height*(2-height)*.88);
-    this.bulk+=(1-this.bulk)*rate*(1-this.surfaceShare)*.003;
-    // Backtrace subsurface milk on the coarse flow grid and disperse it locally.
-    for(const k of cells){
-      const x=k%n,y=Math.floor(k/n);
-      const along=(x-jx)*fxDir+(y-jy)*fyDir,side=(y-jy)*fxDir-(x-jx)*fyDir;
-      const submergedPush=forwardSpeed*1.15*rate*penetration*Math.exp(-((along-3)**2/55+side**2/10));
-      const sx=Math.max(1,Math.min(n-2,x-u[k]-submergedPush*fxDir));
-      const sy=Math.max(1,Math.min(n-2,y-v[k]-submergedPush*fyDir));
-      const i=Math.floor(sx)+Math.floor(sy)*n,fx=sx%1,fy=sy%1,m=this.plume;
-      const advected=(1-fy)*(m[i]*(1-fx)+m[i+1]*fx)+fy*(m[i+n]*(1-fx)+m[i+n+1]*fx);
-      const diffuse=(m[k-1]+m[k+1]+m[k-n]+m[k+n])*.25;
-      const input=rate*(1-this.surfaceShare)*.38*Math.exp(-((x-jx)**2+(y-jy)**2)/7);
-      const local=.975*(.78*advected+.22*diffuse);
-      this.nextPlume[k]=local+(1-local)*input;
-    }
-    [this.plume,this.nextPlume]=[this.nextPlume,this.plume];
-    const spread=(1-height)*this.surfaceShare;
+    const retained=(1-penetration*penetration*(.96+.03*rate))*(1-stroke*height*(2-height)*.88);
+    // Part of the low stream mixes just below the foam. Only the deep
+    // fraction lightens the whole cup or supplies rising bubbles.
+    this.surfaceShare=retained*(1-.10*(1-penetration));
+    this.deepShare=1-retained;
+    this.bulk+=(1-this.bulk)*rate*this.deepShare*.003;
+    const spread=(1-height)*retained;
     // Sliding a stream across the surface transfers only part of its lateral speed.
-    const motionCoupling=(.60-.20*rate)/(1+9.00*Math.hypot(dx,dy));
+    const motionCoupling=(.60-.20*rate)/(1+5.5*Math.hypot(dx,dy));
+    const surfacePush=forwardSpeed-spread*Math.max(0,forwardSpeed-1.12);
+    const travel=jet?.path ? n*Math.hypot(jet.x-jet.fromX,jet.y-jet.fromY) : 0;
     const contactWidth=2+spread*(2+3*Math.sqrt(rate));
+    const exposure=1/(1+travel*spread);
     for(const k of cells){
       const x=k%n,y=(k/n)|0;
       const sx=Math.max(.01,Math.min(n-1.01,x-u[k])),sy=Math.max(.01,Math.min(n-1.01,y-v[k]));
@@ -87,7 +99,7 @@ class CupFlow {
         const rx=x-jx,ry=y-jy,r2=rx*rx+ry*ry;
         const force=(.045+.955*spread)*Math.exp(-r2/(1+6*spread+29*rate));
         const along=rx*fxDir+ry*fyDir,side=ry*fxDir-rx*fyDir;
-        const forward=forwardSpeed*rate*(.045+.028*spread)*Math.exp(-((along-2)**2/42+(side/contactWidth)**2));
+        const forward=surfacePush*rate*(.045+.028*spread)*Math.exp(-((along-2)**2/42+(side/contactWidth)**2));
         a[k]+=force*motionCoupling*dx+forward*fxDir;
         b[k]+=force*motionCoupling*dy+forward*fyDir;
       }
@@ -117,18 +129,23 @@ class CupFlow {
       const growth=this.poolLoad/(this.poolLoad+28);
       const flankRadius=9+20*growth;
       const axialRadius=8+9*growth;
-      const lateralRadius=8+4*growth;
+      // A faster stream pushes farther ahead, but its return flow spreads
+      // across a wider band instead of winding the foam into a thin hook.
+      const excess=Math.max(0,forwardSpeed-1)*spread;
+      const returnSpeed=forwardSpeed/(1+.94*excess);
+      const lateralRadius=8+4*growth+4*excess*growth;
+      const sweepWidth=contactWidth+2*growth+3*excess*growth;
       for(const k of cells){
         const x=k%n,y=(k/n)|0,rx=x-jx,ry=y-jy,r2=rx*rx+ry*ry;
-        const fall=(2.05+4*growth)*rate*spread*Math.exp(-r2/(330+500*growth))/(r2+2.4);
+        const fall=exposure*(2.05+(4+2.4*excess)*growth)*rate*spread*Math.exp(-r2/(330+500*growth))/(r2+2.4);
         const wall=Math.min(1,(n/2-1-Math.hypot(x+.5-n/2,y+.5-n/2))/4);
         // Momentum delivered at the free surface lasts while the stream is present.
         // Keep most of it out of the persistent wake after release.
         const along=rx*fxDir+ry*fyDir,side=ry*fxDir-rx*fyDir;
-        const sweep=forwardSpeed*rate*spread*(.64+1.05*growth)*Math.exp(-((along-2)**2/(68+140*growth)+(side/(contactWidth+2*growth))**2));
+        const sweep=exposure*(forwardSpeed/(1+.8*excess))*rate*spread*(.64+1.05*growth)*Math.exp(-((along-2)**2/(68+140*growth+70*excess)+(side/sweepWidth)**2));
         // Counter-rotating return currents along the two flanks of a low pour.
         const flank=Math.sign(side), offset=Math.abs(side)-flankRadius;
-        const turn=rate*spread*forwardSpeed*(.066*(1-growth)+0.045*growth)*Math.exp(-(((along-2)/axialRadius)**2+(offset/lateralRadius)**2));
+        const turn=exposure*rate*spread*returnSpeed*(.066*(1-growth)+0.045*growth)*Math.exp(-(((along-2)/axialRadius)**2+(offset/lateralRadius)**2));
         const axial=sweep-turn*offset, lateral=turn*flank*(along-2);
         a[k]=u[k]+(fall*(rx+.7*side*(-fyDir))+axial*fxDir-lateral*fyDir)*Math.max(0,wall);
         b[k]=v[k]+(fall*(ry+.7*side*fxDir)+axial*fyDir+lateral*fxDir)*Math.max(0,wall);
@@ -148,6 +165,33 @@ class CupFlow {
       }
     }else{a.set(u);b.set(v)}
 
+    // Transport shallow milk with both return currents. Its wider footprint
+    // lets exposed coffee pick up colour outside the opaque foam deposit.
+    const shallow=retained-this.surfaceShare;
+    for(const k of cells){
+      const x=k%n,y=Math.floor(k/n),rx=x-jx,ry=y-jy;
+      const along=rx*fxDir+ry*fyDir,side=ry*fxDir-rx*fyDir;
+      const push=forwardSpeed*1.15*rate*penetration*Math.exp(-((along-3)**2/55+side**2/10));
+      const sx=Math.max(1,Math.min(n-2,x-.74*a[k]-push*fxDir));
+      const sy=Math.max(1,Math.min(n-2,y-.74*b[k]-push*fyDir));
+      const i=Math.floor(sx)+Math.floor(sy)*n,fx=sx%1,fy=sy%1,m=this.plume;
+      const advected=(1-fy)*(m[i]*(1-fx)+m[i+1]*fx)+fy*(m[i+n]*(1-fx)+m[i+n+1]*fx);
+      const diffuse=(m[k-1]+m[k+1]+m[k-n]+m[k+n])*.25;
+      let input=0;
+      if(rate>0){
+        for(const seg of this.stream){
+          const px=x+.5-n*(seg.a.x+seg.b.x)*.5,py=y+.5-n*(seg.a.y+seg.b.y)*.5;
+          const axial=px*fxDir+py*fyDir,flank=py*fxDir-px*fyDir;
+          input+=this.deepShare*.38*Math.exp(-(px*px+py*py)/7)
+            +shallow*.46*Math.exp(-((axial+1)**2/36+flank*flank/64));
+        }
+        input*=rate/this.stream.length;
+      }
+      const local=.997*(.96*advected+.04*diffuse);
+      this.nextPlume[k]=local+(1-local)*input;
+    }
+    [this.plume,this.nextPlume]=[this.nextPlume,this.plume];
+
   }
   transport(jet){
     const {size:s,n,ink,next,a,b}=this,ratio=n/s;
@@ -159,14 +203,16 @@ class CupFlow {
       const pickup=ink[Math.round(jy)*s+Math.round(jx)] || 0;
       this.carry=Math.max(this.carry*.88,pickup*.78)*high;
     }else this.carry=0;
-    const startX=(jet?.fromX ?? jet?.x ?? 0)*s, startY=(jet?.fromY ?? jet?.y ?? 0)*s;
-    const lineX=jx-startX,lineY=jy-startY,lineLength2=lineX*lineX+lineY*lineY;
-    // As the spout rises, the submerged jet entrains a narrower strip of foam.
-    const shearWidth=s*(.006+.019*broad);
-    const shearStrength=high*high*(.76+.12*broad);
-    const margin=Math.max(radius+1,2.5*shearWidth);
-    const left=Math.min(startX,jx)-margin,right=Math.max(startX,jx)+margin;
-    const top=Math.min(startY,jy)-margin,bottom=Math.max(startY,jy)+margin;
+    const stream=this.stream, weight=1/stream.length;
+    const moving=stream.some(seg=>seg.length>1e-6);
+    const shearRadius=.012+.026*broad;
+    const depositRadius=Math.hypot(radius/s,.65/s);
+    const suspendedRadius=Math.hypot(2.4*radius/s,.009*high);
+    const toneRadius=Math.max(3.3*radius/s,suspendedRadius);
+    const margin=s*Math.max(shearRadius,toneRadius,depositRadius)+1;
+    const points=[stream[0].a,...stream.map(seg=>seg.b)];
+    const left=s*Math.min(...points.map(p=>p.x))-margin,right=s*Math.max(...points.map(p=>p.x))+margin;
+    const top=s*Math.min(...points.map(p=>p.y))-margin,bottom=s*Math.max(...points.map(p=>p.y))+margin;
     for(let y=2;y<s-2;y++){
       const span=Math.sqrt(Math.max(0,(s*.493)**2-(y+.5-s/2)**2));
       const gy=(y+.5)*ratio-.5,iy=Math.max(0,Math.min(n-2,gy|0)),fy=Math.max(0,Math.min(1,gy-iy));
@@ -175,11 +221,20 @@ class CupFlow {
         const vx=(1-fy)*(a[i]+fx*(a[i+1]-a[i]))+fy*(a[i+n]+fx*(a[i+n+1]-a[i+n]));
         const vy=(1-fy)*(b[i]+fx*(b[i+1]-b[i]))+fy*(b[i+n]+fx*(b[i+n+1]-b[i+n]));
         let traceX=x-vx/ratio,traceY=y-vy/ratio;
-        if(jet && lineLength2>0 && broad<1 && x>=left && x<=right && y>=top && y<=bottom){
-          const along=Math.max(0,Math.min(1,((x-startX)*lineX+(y-startY)*lineY)/lineLength2));
-          const separation2=(x-startX-along*lineX)**2+(y-startY-along*lineY)**2;
-          const shear=shearStrength*Math.exp(-Math.sqrt(separation2)/shearWidth);
-          traceX-=lineX*shear;traceY-=lineY*shear;
+        let dose=0,bubblesDose=0,toneDose=0;
+        if(rate>0 && x>=left && x<=right && y>=top && y<=bottom){
+          for(let j=0;j<stream.length;j++){
+            const seg=stream[j],rx=x/s-seg.a.x,ry=y/s-seg.a.y;
+            const along=rx*seg.ux+ry*seg.uy,side=ry*seg.ux-rx*seg.uy;
+            const side2=seg.length<1e-8 ? rx*rx+ry*ry : side*side;
+            const t=(j+Math.min(1,Math.max(0,along/(seg.length||1))))*weight;
+            const taper=jet.finish ? 1-.94*t : 1;
+            dose+=weight*taper*footprint(along,side2,seg.length,depositRadius*taper);
+            bubblesDose+=weight*footprint(along,side2,seg.length,suspendedRadius);
+            toneDose+=weight*footprint(along,side2,seg.length,toneRadius);
+            const drag=Math.min(1,ink[y*s+x]*2)**2*high*high*.86*footprint(along,side2,seg.length,shearRadius);
+            traceX-=s*seg.dx*drag;traceY-=s*seg.dy*drag;
+          }
         }
         const sx=Math.min(s-2,Math.max(1,traceX)),sy=Math.min(s-2,Math.max(1,traceY));
         const ax=sx|0,ay=sy|0,k=ay*s+ax,tx=sx-ax,ty=sy-ay;
@@ -199,19 +254,13 @@ class CupFlow {
         const bubbles=this.suspended;
         let suspended=(1-ty)*(bubbles[k]+tx*(bubbles[k+1]-bubbles[k]))+
           ty*(bubbles[k+s]+tx*(bubbles[k+s+1]-bubbles[k+s]));
-        if(jet && rate>0 && x>=left && x<=right && y>=top && y<=bottom){
-          const t=lineLength2 ? Math.max(0,Math.min(1,((x-startX)*lineX+(y-startY)*lineY)/lineLength2)) : 1;
-          const distance=Math.hypot(x-startX-t*lineX,y-startY-t*lineY);
-          const localRadius=jet.finish ? radius*(1-.94*t) : radius;
-          // Pixel coverage keeps a sub-pixel jet connected between simulation steps.
-          const coverage=Math.min(1,2*localRadius,Math.max(0,localRadius+.5-distance));
-          const fine=coverage*Math.min(1,.24+.38*rate+.48*this.carry);
-          const d2=((x-jx)**2+(y-jy)**2)/(radius*radius);
-          const toneIndex=y*s+x;
-          this.nextCrema[toneIndex]+=(.87-this.nextCrema[toneIndex])*rate*broad*.12*Math.exp(-.18*d2);
-          const thick=Math.max(0,1-d2)*(.34+.60*rate);
-          suspended+=(1-suspended)*rate*(1-this.surfaceShare)*(.52-.45*high)*Math.exp(-.35*d2);
-          c+=(1-c)*this.surfaceShare*(fine*(1-broad)+thick*broad);
+        if(rate>0){
+          const index=y*s+x,peak=.34+.60*rate;
+          this.nextCrema[index]+=(.87-this.nextCrema[index])*rate*broad*.12*toneDose;
+          const thick=moving ? -Math.expm1(-dose*peak) : dose*peak;
+          const fine=dose*Math.min(1,.24+.38*rate+.48*this.carry);
+          suspended+=(1-suspended)*rate*this.deepShare*(.52-.45*high)*bubblesDose;
+          c+=(1-c)*this.surfaceShare*(fine*high+thick*broad);
         }
         const rise=suspended*.085;
         this.nextSuspended[y*s+x]=suspended-rise;
@@ -229,7 +278,11 @@ class CupFlow {
       const c=ink[i],milk=c*c*(3-2*c),g=grain[i];
       const light=9+47*(this.crema[i]-.5)-30*r-7*x-6*y+(g-.5)*4;
       const rim=Math.max(0,(r-.221)*190);
-      const local=this.plume[Math.floor((y+.5)*this.n)*this.n+Math.floor((x+.5)*this.n)];
+      const gx=Math.max(0,Math.min(this.n-1.001,(x+.5)*this.n-.5));
+      const gy=Math.max(0,Math.min(this.n-1.001,(y+.5)*this.n-.5));
+      const j=(gy|0)*this.n+(gx|0),fx=gx%1,fy=gy%1,m=this.plume;
+      const concentration=(1-fy)*(m[j]+fx*(m[j+1]-m[j]))+fy*(m[j+this.n]+fx*(m[j+this.n+1]-m[j+this.n]));
+      const local=1-Math.exp(-3*concentration);
       const base=[144+48*local+light+rim+52*this.bulk,75+54*local+light+rim+70*this.bulk,40+50*local+light*.75+rim+66*this.bulk];
       const highlight=(g-.5)*3;
       pixels[i*4]=base[0]+(251-base[0])*milk+highlight;

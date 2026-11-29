@@ -8,6 +8,17 @@ const flow=gpu??new CupFlow(60,cup.width), picture=gpu?null:ctx.createImageData(
 const tick=1/30;
 let sample=true, playing=false, count=0, pointer=null;
 let baseHeight=0, userRate=.70, height=0, penForce=null, manualHeight=false;
+const modeKey='latte-studio-control-mode';
+let beginnerMode=true;
+try{beginnerMode=localStorage.getItem(modeKey)!=='advanced'}catch{}
+let finishStarted=null,finishProgress=0,finishPointer=null;
+const finishDurationKey='latte-studio-finish-duration';
+const finishDurationInput=el('finish-duration');
+try{
+  const saved=localStorage.getItem(finishDurationKey);
+  if(saved!==null && Number.isFinite(Number(saved)))finishDurationInput.value=saved;
+}catch{}
+let finishDuration=finishDurationInput.valueAsNumber;
 let pending=[],strokeTime=0;
 const tickMs=tick*1000;
 const inputBufferMs=2*tickMs;
@@ -30,10 +41,10 @@ function displayVolume(value,size){
   el('volume').textContent=Math.round(value)+' / '+size+' mL';
 }
 const forwardSpeedPresets=[
-  {label:'慢',factor:.35},
-  {label:'中',factor:1},
-  {label:'快',factor:1.75},
-  {label:'极快',factor:2.65}
+  {label:'慢',factor:.48},
+  {label:'中',factor:1.25},
+  {label:'快',factor:2.16},
+  {label:'极快',factor:3.25}
 ];
 let speedIndex=1,heading=180;
 const headingControl=el('heading');
@@ -85,18 +96,23 @@ const recordings=new CupHistory(cup,(active,replaySize=180)=>{
   studio.dataset.cupSize=active ? replaySize : capacity;
   // The oldest recordings without pose data started with 36 mL.
   displayVolume(active ? (recordings.active.poses[0]?.value[4]??36) : volume,active ? replaySize : capacity);
-  if(active)studio.classList.add('controls-playing');
+  if(active){
+    releaseFinish();
+    studio.classList.add('controls-playing');
+  }
   else{
     controls();
-    if(playing||settle)wake();
+    if(playing||settle||finishStarted!==null)wake();
   }
 },displayReplayPose);
 let demoSession=false,archiving=false;
 function pose(){
   return [Math.round(height*100),Math.round(stickRate()*100),speedIndex,heading,Math.round(volume),
-    stickVisualX,stickVisualY,target ? lastJet?.rate??0 : 0];
+    stickVisualX,stickVisualY,target ? lastJet?.rate??0 : 0,beginnerMode ? finishProgress : null];
 }
-function displayReplayPose([lift,rate,,,level,x=0,y=0,pouring=0],size=180){
+function displayReplayPose([lift,rate,,,level,x=0,y=0,pouring=0,finish],size=180){
+  displayControlMode(typeof finish==='number');
+  displayFinish(finish>0);
   displayStick(x,y);
   displayHeight(lift/100);
   displayFlow(rate/100);
@@ -114,13 +130,14 @@ function startCup(){
   recordings.first(pose());
 }
 const lessons={
-  heart:{pour:demoJet,duration:demoDuration,baseRate:.83},
-  layered:{pour:layeredHeartJet,duration:7.65,baseRate:.77},
-  tulip:{pour:tulipJet,duration:7.47,baseRate:.87}
+  heart:{pour:demoJet,duration:demoDuration,baseRate:.83,cutStart:5.15},
+  layered:{pour:layeredHeartJet,duration:7.65,baseRate:.77,cutStart:6.55},
+  tulip:{pour:tulipJet,duration:7.47,baseRate:.87,cutStart:6.47}
 };
 let activeLesson=lessons.heart;
 function displayLessonControls(jet){
   const lift=jet?.height??0,rate=jet?.rate??0;
+  displayFinish(Boolean(jet && time-tick>=activeLesson.cutStart));
   const reduction=jet ? Math.max(0,1-rate/activeLesson.baseRate) : 0;
   // Convert the lesson's lift and reduction back to the thumb's circular travel.
   const x=reduction<lift ? .9*reduction : reduction;
@@ -163,10 +180,14 @@ async function replaceCup(demo,nextCapacity=capacity){
 }
 function controls(){
   studio.classList.toggle('controls-playing',playing||Boolean(recordings.active));
+  displayControlMode(beginnerMode);
+  modeSwitch.disabled=playing||pointer!==null;
+  settingsOpen.disabled=pointer!==null;
   pitcherHeight.setAttribute('aria-disabled',playing);
   headingControl.disabled=playing;
   if(playing)displayLessonControls(lastJet);
   else{
+    displayFinish(finishStarted!==null);
     displayStick(stickVisualX,stickVisualY);
     displayHeight(height);
     displayFlow(stickRate());
@@ -178,6 +199,7 @@ function controls(){
 }
 function reset(){
   cancelAnimationFrame(frame);frame=0;pointer=null;pending=[];target=lastJet=null;
+  finishStarted=finishPointer=null;finishProgress=0;
   playing=sample=false;time=debt=settle=count=0;penForce=null;manualHeight=false;height=stickHeight();volume=cupProfiles[capacity].espresso;impact=phase=0;flow.clear();paint();controls();
 }
 function wake(){if(!frame){stamp=performance.now();frame=requestAnimationFrame(loop)}}
@@ -196,7 +218,7 @@ function step(path=null,portion=1,finish=false){
     if(time>=activeLesson.duration){playing=false;lastJet=null;settle=48;controls()}
   }else if(target){
 
-    if(stickY!==0 || penForce===null || manualHeight)height=stickHeight();
+    if(finishStarted!==null || stickY!==0 || penForce===null || manualHeight)height=stickHeight();
     else height+=(baseHeight+(1-baseHeight)*(1-penForce)-height)*.48;
     const end=path[path.length-1];
     jet={...end,path,rate:stickRate()*portion,height,finish};
@@ -217,10 +239,12 @@ function step(path=null,portion=1,finish=false){
   if(!playing&&!target)settle=Math.max(0,settle-1);
 }
 function loop(now){
+  if(finishStarted!==null && finishProgress<1)setFinishProgress(Math.min(1,(now-finishStarted)/finishDuration));
+  const finishing=finishStarted!==null && finishProgress<1;
   debt=Math.min(debt+(now-stamp)/1000,2*tick);stamp=now;
   if(!playing && !target && !settle){
     debt=0;
-    frame=0;
+    frame=finishing?requestAnimationFrame(loop):0;
     return;
   }
   let changed=false;
@@ -234,7 +258,7 @@ function loop(now){
     debt=0;
   }else while(debt>=tick){step();debt-=tick;changed=true}
   if(changed)paint();
-  frame=(playing||target||settle)?requestAnimationFrame(loop):0;
+  frame=(playing||target||settle||finishing)?requestAnimationFrame(loop):0;
 }
 function point(e){
   const r=cup.getBoundingClientRect();
@@ -300,6 +324,8 @@ function release(e){
 }
 cup.onpointerup=cup.onpointercancel=cup.onlostpointercapture=release;
 const pourPad=el('pour-pad'),flowInput=el('milk-rate');
+const finishButton=el('finish-button'),modeSwitch=el('mode-switch');
+const settingsOpen=el('settings-open'),settings=el('settings');
 const stickRadius=parseFloat(getComputedStyle(pourPad).getPropertyValue('--stick-travel'));
 let padGesture=null;
 let stickX=0,stickY=0;
@@ -307,11 +333,87 @@ let stickVisualX=0,stickVisualY=0;
 const stickKeys=new Set();
 const arrowKeys=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'];
 function stickHeight(){
+  if(beginnerMode)return baseHeight+Math.max(0,.94-baseHeight)*finishProgress;
   return baseHeight+stickY*(stickY>0?1-baseHeight:baseHeight);
 }
 function stickRate(){
+  if(beginnerMode)return userRate-(userRate-Math.min(userRate,.10))*finishProgress;
   return userRate-stickX*(stickX>0?userRate:1-userRate);
 }
+function displayControlMode(beginner){
+  pourPad.hidden=beginner;
+  finishButton.hidden=!beginner;
+  modeSwitch.setAttribute('aria-checked',!beginner);
+}
+function displayFinish(pressed){
+  finishButton.setAttribute('aria-pressed',pressed);
+}
+function showFinishDuration(){
+  const label=(finishDuration/1000).toFixed(2)+' 秒';
+  el('finish-duration-value').textContent=label;
+  finishDurationInput.setAttribute('aria-valuetext',label);
+}
+showFinishDuration();
+settingsOpen.onclick=()=>{
+  if(pointer===null && finishStarted===null)showDialog(settings);
+};
+el('settings-close').onclick=()=>closeDialog(settings);
+finishDurationInput.oninput=()=>{
+  finishDuration=finishDurationInput.valueAsNumber;
+  showFinishDuration();
+  try{localStorage.setItem(finishDurationKey,String(finishDuration))}catch{}
+};
+function setFinishProgress(progress){
+  finishProgress=progress;
+  height=stickHeight();
+  displayHeight(height);
+  displayFlow(stickRate());
+  if(!demoSession && !recordings.active)recordings.settings(pose());
+}
+function pressFinish(){
+  if(!beginnerMode || finishStarted!==null || playing || recordings.active)return false;
+  finishStarted=performance.now();
+  displayFinish(true);
+  wake();
+  return true;
+}
+function releaseFinish(advanceGuide=false){
+  if(finishStarted===null)return;
+  const completed=performance.now()-finishStarted>=finishDuration;
+  finishStarted=finishPointer=null;
+  setFinishProgress(0);
+  displayFinish(false);
+  if(advanceGuide && completed && guideStep===2)showGuide(3);
+}
+finishButton.onpointerdown=e=>{
+  if(e.button!==0 || !pressFinish())return;
+  e.preventDefault();
+  finishPointer=e.pointerId;
+  finishButton.setPointerCapture(e.pointerId);
+};
+finishButton.onpointerup=finishButton.onpointercancel=finishButton.onlostpointercapture=e=>{
+  if(e.pointerId===finishPointer)releaseFinish(e.type==='pointerup');
+};
+finishButton.onkeydown=finishButton.onkeyup=e=>{
+  if(e.key!==' ' && e.key!=='Enter')return;
+  e.preventDefault();
+  if(e.type==='keydown')pressFinish();
+  else if(finishPointer===null)releaseFinish(true);
+};
+finishButton.onblur=()=>{if(finishPointer===null)releaseFinish()};
+modeSwitch.onclick=()=>{
+  if(pointer!==null || playing || recordings.active)return;
+  releaseFinish();
+  beginnerMode=!beginnerMode;
+  try{localStorage.setItem(modeKey,beginnerMode?'beginner':'advanced')}catch{}
+  guideLifted=guideReduced=false;
+  padGesture=null;stickKeys.clear();pourPad.classList.remove('active');
+  setStick(0,0);
+  controls();
+  if(guideStep===2 || guideStep===3){
+    showGuide(guideStep);
+  }
+};
 function readPen(event){
   penForce=event.pointerType==='pen' ? Math.max(0,Math.min(1,(event.pressure-.12)/.20)) : null;
 }
@@ -546,7 +648,12 @@ const guideSteps=[
 let guideStep=0,guideStroke=null,guideLifted=false,guideReduced=false;
 function showGuide(step){
   guideStep=step;
-  const [title,copy]=guideSteps[step-1];
+  let [title,copy]=guideSteps[step-1];
+  if(beginnerMode && step===2){
+    title='2 / 3 · 试收缸';
+    copy='按住左下角「收缸」，等右上角的壶高升起、流量变小，再松手。';
+  }
+  if(beginnerMode && step===3)copy='一指按住杯面的虚线起点，另一指按住「收缸」，等奶流收细后沿线划过花心。';
   el('guide-title').textContent=title;
   const mouseInstructions=step===3 && matchMedia('(pointer: fine)').matches;
   el('guide-copy').textContent=mouseInstructions

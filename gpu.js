@@ -44,7 +44,7 @@ class GPUCup {
         float depositRadius=length(vec2(radius,.65*px.x));
         float suspendedRadius=length(vec2(2.4*radius,.009*height));
         float toneRadius=max(3.3*radius,suspendedRadius);
-        vec2 trace=uv-drift*(1.-.18*thickness);
+        vec2 trace=uv-drift;
         float rimDose=0.,dose=0.,bubbleDose=0.,toneDose=0.,weight=1./float(segments);
         float lift=smoothstep(.2,.83,height);
         bool moving=false;

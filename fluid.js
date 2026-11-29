@@ -40,6 +40,7 @@ class CupFlow {
     this.n=n; this.size=size;
     const grid=()=>new Float32Array(n*n);
     this.plume=grid();this.nextPlume=grid();this.u=grid(); this.v=grid(); this.a=grid(); this.b=grid();
+    this.surfaceU=grid();this.surfaceV=grid();
     this.p=grid(); this.q=grid(); this.div=grid(); this.mask=grid();
     this.ink=new Float32Array(size*size); this.next=this.ink.slice();
     this.suspended=this.ink.slice();this.nextSuspended=this.ink.slice();
@@ -57,10 +58,10 @@ class CupFlow {
       if(Math.hypot(x+.5-n/2,y+.5-n/2)<n/2-1.2){this.mask[k]=1;this.cells.push(k)}
     }
   }
-  clear(){this.crema.set(this.cremaSeed);this.nextCrema.set(this.cremaSeed);this.previousPool=null;this.pourDose=0;this.surfaceDose=0;this.poolCenterX=NaN;this.poolCenterY=NaN;this.lateralTravel=0;this.lateralMotion=0;this.sliding=0;this.poolLoad=0;this.bulk=0;this.surfaceShare=1;this.carry=0;for(const f of [this.plume,this.nextPlume,this.u,this.v,this.a,this.b,this.p,this.q,this.ink,this.next,this.suspended,this.nextSuspended])f.fill(0)}
+  clear(){this.crema.set(this.cremaSeed);this.nextCrema.set(this.cremaSeed);this.previousPool=null;this.pourDose=0;this.surfaceDose=0;this.poolCenterX=NaN;this.poolCenterY=NaN;this.lateralTravel=0;this.lateralMotion=0;this.sliding=0;this.poolLoad=0;this.bulk=0;this.surfaceShare=1;this.carry=0;for(const f of [this.plume,this.nextPlume,this.u,this.v,this.a,this.b,this.surfaceU,this.surfaceV,this.p,this.q,this.ink,this.next,this.suspended,this.nextSuspended])f.fill(0)}
   step(jet){this.solveVelocity(jet);this.transport(jet)}
   solveVelocity(jet){
-    const {n,mask,u,v,a,b,div,cells}=this;
+    const {n,mask,u,v,a,b,surfaceU,surfaceV,div,cells}=this;
     // Centre the forcing footprint on the part of the stream in this step.
     this.stream=streamSegments(jet);
     const impact=jet?.path?.[2] ?? jet;
@@ -211,9 +212,9 @@ class CupFlow {
       // A faster stream pushes farther ahead, but its return flow spreads
       // across a wider band instead of winding the foam into a thin hook.
       const excess=Math.max(0,forwardSpeed-1)*spread;
-      const returnSpeed=forwardSpeed/(1+.94*excess);
+      const returnSpeed=forwardSpeed/(1+.68*excess);
       const sweepSpeed=forwardSpeed/(1+.32*excess);
-      const lateralRadius=8+4*growth+4*excess*growth;
+      const lateralRadius=8+5.5*growth+4*excess*growth;
       // A moving impact has less time to drive a broad forward current.
       // Keep the stationary pool's return flow and local cut-through independent.
       // As lateral motion stops, the low stream spreads radially into the existing pool.
@@ -224,13 +225,11 @@ class CupFlow {
         const x=k%n,y=(k/n)|0,rx=x-jx,ry=y-jy,r2=rx*rx+ry*ry;
         const fall=radialScale*(1+.45*settling)*exposure*(2.05+(4+2.4*excess)*growth)*rate*spread*Math.exp(-r2/(330+500*growth))/(r2+2.4);
         const wall=Math.min(1,(n/2-1-Math.hypot(x+.5-n/2,y+.5-n/2))/4);
-        // Momentum delivered at the free surface lasts while the stream is present.
-        // Keep most of it out of the persistent wake after release.
         const along=rx*fxDir+ry*fyDir,side=ry*fxDir-rx*fyDir;
         const sweep=forwardScale*sweepScale*exposure*sweepSpeed*rate*spread*(.64+1.05*growth)*Math.exp(-((along-2)**2/(68+140*growth+70*excess)+(side/sweepWidth)**2));
         // Counter-rotating return currents along the two flanks of a low pour.
         const flank=Math.sign(side), offset=Math.abs(side)-flankRadius;
-        const turn=(1-.45*settling)*returnScale*exposure*rate*spread*returnSpeed*(.066*(1-growth)+0.045*growth)*Math.exp(-(((along-2)/axialRadius)**2+(offset/lateralRadius)**2));
+        const turn=(1-.45*settling)*returnScale*exposure*rate*spread*returnSpeed*(.066*(1-growth)+.052*growth)*Math.exp(-(((along-2)/axialRadius)**2+(offset/lateralRadius)**2));
         let axial=sweep-turn*offset, lateral=turn*flank*(along-2);
         if(foldStrength>.0001){
           // The paired vortices carry the shoulders out, back, then inward.
@@ -270,6 +269,16 @@ class CupFlow {
         }
       }
     }else{a.set(u);b.set(v)}
+
+    // Let the surface current coast after release while keeping it separate
+    // from the pressure solve, so repeated injection cannot compound it.
+    const memory=rate>0 ? .18+.32*height : .82;
+    for(const k of cells){
+      surfaceU[k]=memory*surfaceU[k]+(1-memory)*(a[k]-u[k]);
+      surfaceV[k]=memory*surfaceV[k]+(1-memory)*(b[k]-v[k]);
+      a[k]=u[k]+surfaceU[k];
+      b[k]=v[k]+surfaceV[k];
+    }
 
     // Transport shallow milk with both return currents. Its wider footprint
     // lets exposed coffee pick up colour outside the opaque foam deposit.

@@ -22,11 +22,12 @@ const forwardSpeedPresets=[
   {label:'极快',factor:2.65}
 ];
 let speedIndex=1,heading=180;
+const headingControl=el('heading');
 function admit(jet,dt){
   if(!jet || jet.rate<=0 || volume>=capacity)return null;
   const added=Math.min(capacity-volume,jet.rate*maxRate*dt);
   volume+=added;
-  return {...jet,forwardSpeed:forwardSpeedPresets[playing ? 1 : speedIndex].factor,heading:playing?Math.PI/2:heading*Math.PI/180,rate:added/(maxRate*dt)};
+  return {...jet,forwardSpeed:forwardSpeedPresets[playing ? 1 : speedIndex].factor,heading:heading*Math.PI/180,rate:added/(maxRate*dt)};
 }
 const layer=document.createElement('canvas');layer.width=layer.height=cup.width;
 const layerCtx=layer.getContext('2d');
@@ -88,6 +89,17 @@ const lessons={
   tulip:{pour:tulipJet,duration:7.47}
 };
 let activeLesson=lessons.heart;
+function orientLessonJet(jet){
+  if(!jet)return null;
+  // Lesson paths point down in canvas coordinates. Turn them around the cup center.
+  const {x,y}=jet;
+  switch(heading){
+    case 0:return {...jet,x:y,y:1-x};
+    case 180:return {...jet,x:1-y,y:x};
+    case 270:return {...jet,x:1-x,y:1-y};
+    default:return jet;
+  }
+}
 async function replaceCup(demo){
   if(archiving || pointer!==null)return;
   archiving=true;
@@ -105,6 +117,7 @@ async function replaceCup(demo){
 }
 function controls(){
   pitcherHeight.setAttribute('aria-disabled',playing);
+  headingControl.disabled=playing;
   showPour(target||playing ? lastJet?.rate??0 : 0);
   displayHeight(playing ? (lastJet?.height ?? 0) : height);
   const rate=demoSession ? (playing ? lastJet?.rate??0 : 0) : stickRate();
@@ -120,7 +133,7 @@ function wake(){if(!frame){stamp=performance.now();frame=requestAnimationFrame(l
 function step(path=null,portion=1,finish=false){
   let jet=null;
   if(playing){
-    jet=activeLesson.pour(time);
+    jet=orientLessonJet(activeLesson.pour(time));
     if(jet){
       const start=lastJet??jet;
       jet.path=Array.from({length:5},(_,i)=>({
@@ -358,11 +371,11 @@ el('speed').onclick=()=>{
   speedIndex=(speedIndex+1)%forwardSpeedPresets.length;recordings.settings(pose());
   el('speed-value').textContent=forwardSpeedPresets[speedIndex].label;
 };
-el('heading').onclick=()=>{
+headingControl.onclick=()=>{
   heading=(heading+90)%360;recordings.settings(pose());
   const index=heading/90;
-  el('heading').textContent=['→','↓','←','↑'][index];
-  el('heading').setAttribute('aria-label','壶嘴朝向：向'+['右','下','左','上'][index]);
+  headingControl.textContent=['→','↓','←','↑'][index];
+  headingControl.setAttribute('aria-label','壶嘴朝向：向'+['右','下','左','上'][index]);
 };
 function setFlow(value){
   userRate=Math.max(0,Math.min(100,value))/100;

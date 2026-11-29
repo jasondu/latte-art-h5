@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#191b1d"><title>拉花练习台</title><link rel="stylesheet" href="style.css?v=soft-dialogs"><main><header>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#191b1d"><title>拉花练习台</title><link rel="stylesheet" href="style.css?v=stick-labels"><main><header>
   <div class="header-actions">
     <button id="demo"><span class="header-icon" id="demo-icon" aria-hidden="true">▷</span><span id="demo-label">看示范</span></button>
     <button id="history-open"><span class="header-icon" aria-hidden="true">◷</span><span>看历史</span></button>
@@ -40,7 +40,9 @@
     <div class="handle"><button id="heading" aria-label="壶嘴朝向：向左">←</button></div>
   </div>
   <div class="dock left">
-    <div id="pour-pad" role="group" tabindex="0" aria-label="注奶摇杆，上推抬壶，右推减奶，松手回正">
+    <div id="pour-pad" role="group" tabindex="0" aria-label="注奶摇杆，上推抬壶，右推减流量，松手回正">
+      <span class="stick-hint stick-hint-up" aria-hidden="true">抬壶</span>
+      <span class="stick-hint stick-hint-right" aria-hidden="true">减流量</span>
       <span class="stick-thumb" aria-hidden="true"></span>
     </div>
   </div>
@@ -63,4 +65,4 @@
 <dialog id="history" aria-labelledby="history-title"><div class="sheet-head"><h2 id="history-title" tabindex="-1" autofocus>拉花历史</h2><button id="history-close" class="sheet-close" aria-label="关闭历史"></button></div><div id="history-list"></div></dialog>
 <dialog id="viewer" aria-labelledby="viewer-title"><div class="sheet-head"><h2 id="viewer-title" tabindex="-1" autofocus>本杯回放</h2><button id="viewer-close" class="sheet-close" aria-label="关闭"></button></div><img id="viewer-img" alt="拉花杯面"><button id="history-play">▷ 在杯中回放</button></dialog>
 <p id="archive-error" role="alert" hidden></p>
-<dialog id="card" aria-labelledby="card-caption"><img id="photo" alt="我的咖啡拉花"><p id="card-caption" tabindex="-1" autofocus>长按图片即可保存</p><button id="close">返回练习</button></dialog></main><script src="fluid.js?v=lesson-pull-through"></script><script src="gpu.js?v=pull-through"></script><script src="dialogs.js?v=soft-dialogs"></script><script src="history.js?v=soft-dialogs"></script><script src="studio.js?v=soft-dialogs"></script></html>
+<dialog id="card" aria-labelledby="card-caption"><img id="photo" alt="我的咖啡拉花"><p id="card-caption" tabindex="-1" autofocus>长按图片即可保存</p><button id="close">返回练习</button></dialog></main><script src="fluid.js?v=lesson-pull-through"></script><script src="gpu.js?v=pull-through"></script><script src="dialogs.js?v=soft-dialogs"></script><script src="history.js?v=soft-dialogs"></script><script src="studio.js?v=lesson-heading"></script></html>

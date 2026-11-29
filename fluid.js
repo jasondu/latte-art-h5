@@ -119,15 +119,16 @@ class CupFlow {
     const stroke=Math.min(1,Math.hypot(dx,dy));
     // Less foam stays at a moving, raised impact point than at a stationary pour.
     const retained=(1-penetration*penetration*(.96+.03*rate))*(1-stroke*height*(2-height)*.88);
-    // Part of the low stream mixes just below the foam. Only the deep
-    // fraction lightens the whole cup or supplies rising bubbles.
-    this.surfaceShare=retained*(1-.10*(1-penetration));
+    // A small lift entrains milk just under the visible foam. Fade this
+    // contribution out as deep penetration takes over at higher lifts.
+    const shallowMix=2.1*height*(1-height)**2;
+    this.surfaceShare=retained*(1-.10*(1-penetration))*(1-shallowMix);
     this.deepShare=1-retained;
     this.bulk+=(1-this.bulk)*rate*this.deepShare*.003;
     const spread=(1-height)*retained;
     // Sliding a stream across the surface transfers only part of its lateral speed.
     const motionCoupling=(.60-.20*rate)/(1+5.5*Math.hypot(dx,dy));
-    const surfacePush=forwardSpeed-spread*Math.max(0,forwardSpeed-1.12);
+    const surfacePush=forwardSpeed-.25*spread*Math.max(0,forwardSpeed-1.12);
     const travel=this.stream.reduce((distance, segment)=>distance+n*segment.length,0);
     // A sweeping jet has a narrower surface footprint and mixes the film at its rim.
     const speedFraction=Math.max(0,Math.min(1,(travel/n-.001)/.011));
@@ -211,6 +212,7 @@ class CupFlow {
       // across a wider band instead of winding the foam into a thin hook.
       const excess=Math.max(0,forwardSpeed-1)*spread;
       const returnSpeed=forwardSpeed/(1+.94*excess);
+      const sweepSpeed=forwardSpeed/(1+.32*excess);
       const lateralRadius=8+4*growth+4*excess*growth;
       // A moving impact has less time to drive a broad forward current.
       // Keep the stationary pool's return flow and local cut-through independent.
@@ -225,7 +227,7 @@ class CupFlow {
         // Momentum delivered at the free surface lasts while the stream is present.
         // Keep most of it out of the persistent wake after release.
         const along=rx*fxDir+ry*fyDir,side=ry*fxDir-rx*fyDir;
-        const sweep=forwardScale*sweepScale*exposure*(forwardSpeed/(1+.8*excess))*rate*spread*(.64+1.05*growth)*Math.exp(-((along-2)**2/(68+140*growth+70*excess)+(side/sweepWidth)**2));
+        const sweep=forwardScale*sweepScale*exposure*sweepSpeed*rate*spread*(.64+1.05*growth)*Math.exp(-((along-2)**2/(68+140*growth+70*excess)+(side/sweepWidth)**2));
         // Counter-rotating return currents along the two flanks of a low pour.
         const flank=Math.sign(side), offset=Math.abs(side)-flankRadius;
         const turn=(1-.45*settling)*returnScale*exposure*rate*spread*returnSpeed*(.066*(1-growth)+0.045*growth)*Math.exp(-(((along-2)/axialRadius)**2+(offset/lateralRadius)**2));

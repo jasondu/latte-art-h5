@@ -15,13 +15,18 @@ const capacity=180, initialVolume=36, maxRate=26;
 let volume=initialVolume, impact=0, impactPoint={x:.5,y:.5}, phase=0;
 // For a tapered cup V is proportional to r³ minus the bottom radius cubed.
 function surfaceScale(){return Math.cbrt(.216+.784*volume/capacity)}
-const speedFactors=[.35,1,1.75];
+const forwardSpeedPresets=[
+  {label:'慢',factor:.35},
+  {label:'中',factor:1},
+  {label:'快',factor:1.75},
+  {label:'极快',factor:2.65}
+];
 let speedIndex=1,heading=180;
 function admit(jet,dt){
   if(!jet || jet.rate<=0 || volume>=capacity)return null;
   const added=Math.min(capacity-volume,jet.rate*maxRate*dt);
   volume+=added;
-  return {...jet,forwardSpeed:playing ? speedFactors[1] : speedFactors[speedIndex],heading:playing?Math.PI/2:heading*Math.PI/180,rate:added/(maxRate*dt)};
+  return {...jet,forwardSpeed:forwardSpeedPresets[playing ? 1 : speedIndex].factor,heading:playing?Math.PI/2:heading*Math.PI/180,rate:added/(maxRate*dt)};
 }
 const layer=document.createElement('canvas');layer.width=layer.height=cup.width;
 const layerCtx=layer.getContext('2d');
@@ -54,6 +59,7 @@ function paint(){
 }
 const pitcherLift=el('pitcher-lift'),pitcherTilt=el('pitcher-tilt');
 const pitcherHeight=el('pitcher-height'),pitcherHeightValue=el('pitcher-height-value');
+const pitcherFlowValue=el('pitcher-flow-value');
 const pitcherPreview=pitcherLift.ownerSVGElement;
 const pitcherTravel=pitcherPreview.querySelector('.pitcher-height-fill').height.baseVal.value;
 function showPour(rate){
@@ -103,8 +109,8 @@ function controls(){
   displayHeight(playing ? (lastJet?.height ?? 0) : height);
   const rate=demoSession ? (playing ? lastJet?.rate??0 : 0) : stickRate();
   displayFlow(rate);
-  el('milk-value').textContent=Math.round((demoSession?rate:userRate)*100)+'%';
-  el('demo').textContent=playing?'停止示范':'▷　看示范';
+  el('demo-icon').textContent=playing?'■':'▷';
+  el('demo-label').textContent=playing?'停止示范':'看示范';
 }
 function reset(){
   cancelAnimationFrame(frame);frame=0;pointer=null;pending=[];target=lastJet=null;
@@ -133,11 +139,7 @@ function step(path=null,portion=1,finish=false){
     jet={...end,path,rate:stickRate()*portion,height,finish};
   }
   jet=admit(jet,tick);
-  if(playing){
-    const rate=jet?.rate??0;
-    displayFlow(rate);
-    el('milk-value').textContent=Math.round(rate*100)+'%';
-  }
+  if(playing)displayFlow(jet?.rate??0);
   if(jet){impactPoint=jet;if(!playing)displayHeight(jet.height)}
   impact+=((jet?jet.height*Math.sqrt(jet.rate):0)-impact)*.22;
   phase=(phase+tick*2)%1;
@@ -185,6 +187,7 @@ cup.onpointerdown=e=>{
   if(sample||playing||demoSession)startCup();
   pointer=e.pointerId;cup.setPointerCapture(pointer);
   target=point(e);strokeTime=eventTime(e);pending=[{...target,t:strokeTime}];
+  if(guideStep===1 || guideStep===3)guideStroke={step:guideStep,start:target,volume};
   recordings.startStroke();readPen(e);lastJet=null;count++;controls();wake();
 };
 function eventTime(e){
@@ -230,6 +233,7 @@ function release(e){
     paint();
   }
   recordings.endStroke();pending=[];target=null;pointer=null;penForce=null;manualHeight=false;height=stickHeight();controls();settle=48;wake();
+  finishGuideStroke(e);
 }
 cup.onpointerup=cup.onpointercancel=cup.onlostpointercapture=release;
 const pourPad=el('pour-pad'),flowInput=el('milk-rate');
@@ -251,7 +255,6 @@ function displayHeight(value){
   // At zero, the bottom of the upright pitcher meets the end of the SVG track.
   pitcherLift.style.transform='translateY('+(19.8-pitcherTravel*value)+'px)';
   const percent=Math.round(value*100);
-  el('amount').textContent=percent+'%';
   pitcherHeight.style.setProperty('--height-fill',value);
   pitcherHeightValue.textContent=percent+'%';
   if(!demoSession)recordings.settings([percent,...pose().slice(1)]);
@@ -319,6 +322,7 @@ function setStick(x,y){
   height=stickHeight();
   displayHeight(height);
   displayFlow(stickRate());
+  checkGuideStick();
 }
 function movePad(e){
   if(padGesture?.id!==e.pointerId)return;
@@ -351,8 +355,8 @@ pourPad.onblur=()=>{
   updateStickKeys();
 };
 el('speed').onclick=()=>{
-  speedIndex=(speedIndex+1)%3;recordings.settings(pose());
-  el('speed-value').textContent=['慢','中','快'][speedIndex];
+  speedIndex=(speedIndex+1)%forwardSpeedPresets.length;recordings.settings(pose());
+  el('speed-value').textContent=forwardSpeedPresets[speedIndex].label;
 };
 el('heading').onclick=()=>{
   heading=(heading+90)%360;recordings.settings(pose());
@@ -363,13 +367,10 @@ el('heading').onclick=()=>{
 function setFlow(value){
   userRate=Math.max(0,Math.min(100,value))/100;
   flowInput.value=Math.round(userRate*100);
-  if(!playing){
-    el('milk-value').textContent=flowInput.value+'%';
-    displayFlow(stickRate());
-  }
+  if(!playing)displayFlow(stickRate());
 }
 function displayFlow(rate){
-  el('pad-flow').textContent=Math.round(rate*100)+'%';
+  pitcherFlowValue.textContent=Math.round(rate*100)+'%';
 }
 flowInput.oninput=()=>{
   setFlow(flowInput.valueAsNumber);
@@ -430,11 +431,12 @@ document.addEventListener('keydown',e=>{
 el('reset').onclick=()=>replaceCup(false);
 el('demo').onclick=()=>{
   if(playing){playing=false;settle=20;controls();return}
-  el('lessons').showModal();
+  showDialog(el('lessons'));
 };
-el('lessons-close').onclick=()=>el('lessons').close();
-for(const button of el('lessons').querySelectorAll('[data-lesson]'))button.onclick=()=>{
-  el('lessons').close();
+el('lessons-close').onclick=()=>closeDialog(el('lessons'));
+for(const button of el('lessons').querySelectorAll('[data-lesson]'))button.onclick=async()=>{
+  if(!await closeDialog(el('lessons')))return;
+  if(guideStep)dismissGuide();
   replaceCup(lessons[button.dataset.lesson]);
 };
 el('save').onclick=()=>{
@@ -443,11 +445,75 @@ el('save').onclick=()=>{
   g.fillStyle='#e3cec2';g.beginPath();g.roundRect(406,695,68,130,28);g.fill();
   g.beginPath();g.arc(440,418,370,0,2*Math.PI);g.fill();
   g.beginPath();g.arc(440,418,346,0,2*Math.PI);g.clip();g.drawImage(cup,94,72,692,692);
-  el('photo').src=out.toDataURL();el('card').showModal();
+  el('photo').src=out.toDataURL();showDialog(el('card'));
 };
-el('close').onclick=()=>el('card').close();
+el('close').onclick=()=>closeDialog(el('card'));
 el('replay-open').onclick=()=>{
   if(recordings.active){recordings.stop();return}
   if(!archiving && pointer===null && !demoSession && volume>initialVolume)recordings.replay(pose());
 };
+const guide=el('guide'),guideTable=cup.closest('.table');
+const guideKey='latte-studio-guide-v1';
+const guideSteps=[
+  ['1 / 3 · 倒奶','按住杯面上标出的圆圈，看到白色奶泡后松手。'],
+  ['2 / 3 · 试摇杆','把左下角摇杆往右上推，看看右上角壶高上升、流量下降，然后松手。'],
+  ['3 / 3 · 收线','一指按住杯面的虚线起点，另一指把摇杆轻推向右上，再沿线划过奶泡。'],
+  ['完成练习','这杯拉花留在杯里。可以继续练习，也可以看大白心怎么拉。']
+];
+let guideStep=0,guideStroke=null,guideLifted=false,guideReduced=false;
+function showGuide(step){
+  guideStep=step;
+  const [title,copy]=guideSteps[step-1];
+  el('guide-title').textContent=title;
+  const mouseInstructions=step===3 && matchMedia('(pointer: fine)').matches;
+  el('guide-copy').textContent=mouseInstructions
+    ? '拖右上角奶缸调高壶嘴，调低流量，再按住杯面从右往左划过奶泡。'
+    : copy;
+  el('guide-skip').hidden=step===4;
+  el('guide-actions').hidden=step!==4;
+  guide.hidden=false;
+  guideTable.dataset.guide=step;
+  if(step===4)rememberGuide();
+}
+function rememberGuide(){
+  try{localStorage.setItem(guideKey,'seen')}catch{}
+}
+function dismissGuide(){
+  rememberGuide();
+  guideStep=0;
+  guideStroke=null;
+  guide.hidden=true;
+  delete guideTable.dataset.guide;
+}
+function finishGuideStroke(e){
+  const stroke=guideStroke;
+  guideStroke=null;
+  if(!stroke || stroke.step!==guideStep || e.type!=='pointerup')return;
+  if(guideStep===1 && volume-stroke.volume>=.65){
+    guideLifted=guideReduced=false;
+    showGuide(2);
+  }else if(guideStep===3){
+    const end=point(e);
+    if(Math.hypot(end.x-stroke.start.x,end.y-stroke.start.y)>=.14)showGuide(4);
+  }
+}
+function checkGuideStick(){
+  if(guideStep!==2)return;
+  guideLifted||=stickY>.18;
+  guideReduced||=stickX>.18;
+  if(guideLifted && guideReduced && stickX===0 && stickY===0)showGuide(3);
+}
+el('guide-open').onclick=async()=>{
+  if(!await closeDialog(el('lessons')))return;
+  if(volume>=capacity-1)await replaceCup(false);
+  if(volume<capacity-1)showGuide(1);
+};
+el('guide-skip').onclick=el('guide-finish').onclick=dismissGuide;
+el('guide-demo').onclick=()=>{
+  dismissGuide();
+  replaceCup(lessons.heart);
+};
 startCup();
+let seenGuide=false;
+try{seenGuide=localStorage.getItem(guideKey)==='seen'}catch{}
+if(!seenGuide)showGuide(1);

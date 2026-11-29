@@ -1,4 +1,14 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#191b1d"><title>拉花练习台</title><link rel="stylesheet" href="style.css?v=stick-long-travel"><main><header><button id="demo">▷　看示范</button><button id="history-open">历史</button><div id="pitcher-height" role="slider" tabindex="0" aria-label="默认壶高，上下拖动奶壶调节" aria-orientation="vertical" title="上下拖动奶壶调节底高" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><svg class="pitcher-preview" viewBox="0 -32 84 128" aria-hidden="true" focusable="false">
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#191b1d"><title>拉花练习台</title><link rel="stylesheet" href="style.css?v=soft-dialogs"><main><header>
+  <div class="header-actions">
+    <button id="demo"><span class="header-icon" id="demo-icon" aria-hidden="true">▷</span><span id="demo-label">看示范</span></button>
+    <button id="history-open"><span class="header-icon" aria-hidden="true">◷</span><span>看历史</span></button>
+  </div>
+  <div class="pitcher-panel">
+    <dl class="pour-readouts">
+      <div><dt>壶高</dt><dd id="pitcher-height-value">0%</dd></div>
+      <div><dt>流量</dt><dd id="pitcher-flow-value">70%</dd></div>
+    </dl>
+    <div id="pitcher-height" role="slider" tabindex="0" aria-label="默认壶高，上下拖动奶壶调节" aria-orientation="vertical" title="上下拖动奶壶调节底高" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><svg class="pitcher-preview" viewBox="0 -32 84 128" aria-hidden="true" focusable="false">
 <defs><linearGradient id="steel"><stop stop-color="#748086"/><stop offset=".22" stop-color="#e5e6df"/><stop offset=".44" stop-color="#9da9ab"/><stop offset=".76" stop-color="#ced5d3"/><stop offset="1" stop-color="#667176"/></linearGradient></defs>
 <rect class="pitcher-height-track" x="42" y="3" width="7" height="75" rx="3.5"/>
 <rect class="pitcher-height-fill" x="42" y="7" width="7" height="71" rx="3.5"/>
@@ -8,27 +18,49 @@
 <path d="M24 26 L32 31 Q45 34 58 27 Q47 23 32 28 Z" fill="#536064" stroke="#cdd2cd" stroke-width=".9"/>
 <path d="M32 30 Q43 26 55 28 Q46 32 34 32Z" fill="#fff5df"/>
 </g></g>
-<text id="pitcher-height-value" x="45.5" y="92" text-anchor="middle">0%</text>
 </svg>
-</div></header><div class="table">
-  <div class="vessel"><div class="handle"></div><div class="rim"><canvas id="cup" width="270" height="270" aria-label="互动咖啡杯面，按住注奶，拖动拉花"></canvas><img id="cup-film" hidden alt="杯内回放"></div></div>
-  <div class="dock left">
-    <div class="pour-stick">
-      <div id="pour-pad" role="group" tabindex="0" aria-label="注奶摇杆，上推抬壶，右推减奶，松手回正">
-        <span class="stick-thumb" aria-hidden="true"></span>
-      </div>
-      <div class="pad-values"><span>壶高 <b id="amount">0%</b></span><span>流量 <b id="pad-flow">70%</b></span></div>
     </div>
   </div>
-  <div class="dock right">
-    <div class="adjust"><button id="flow-button" aria-expanded="false" aria-controls="flow-pop">流量 <span id="milk-value">70%</span></button>
-      <div class="popover" id="flow-pop" hidden><input id="milk-rate" type="range" min="0" max="100" value="70" aria-label="奶流量"></div></div>
-    <div class="row"><button id="speed">前冲 · <span id="speed-value">中</span></button><button id="heading" aria-label="壶嘴朝向：向左">←</button></div>
+</header><div class="table">
+  <div class="vessel">
+    <div class="rim"><canvas id="cup" width="270" height="270" aria-label="互动咖啡杯面，按住注奶，拖动拉花"></canvas><img id="cup-film" hidden alt="杯内回放"></div>
+    <div class="guide-dot" aria-hidden="true"></div>
+    <div class="guide-line" aria-hidden="true">←</div>
+    <section class="guide" id="guide" aria-labelledby="guide-title" hidden>
+      <div role="status">
+        <h2 id="guide-title"></h2>
+        <p id="guide-copy"></p>
+      </div>
+      <button type="button" id="guide-skip">跳过</button>
+      <div class="guide-actions" id="guide-actions" hidden>
+        <button type="button" id="guide-finish">自由练习</button>
+        <button type="button" id="guide-demo">看大白心示范</button>
+      </div>
+    </section>
+    <div class="handle"><button id="heading" aria-label="壶嘴朝向：向左">←</button></div>
+  </div>
+  <div class="dock left">
+    <div id="pour-pad" role="group" tabindex="0" aria-label="注奶摇杆，上推抬壶，右推减奶，松手回正">
+      <span class="stick-thumb" aria-hidden="true"></span>
+    </div>
+  </div>
+  <div class="dock pour-controls">
+    <div class="adjust">
+      <button id="flow-button" aria-expanded="false" aria-controls="flow-pop">
+        <svg class="control-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.75c-1.6 2.4-4.5 5.15-4.5 7.5a4.5 4.5 0 0 0 9 0C12.5 6.9 9.6 4.15 8 1.75Z"/></svg>
+        <span>流量</span>
+      </button>
+      <div class="popover" id="flow-pop" hidden><input id="milk-rate" type="range" min="0" max="100" value="70" aria-label="奶流量"></div>
+    </div>
+    <button id="speed">
+      <svg class="control-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8.5 1.5 4 8h4l-1 6.5L12 7H8.5l1.25-5.5Z"/></svg>
+      <span>前冲</span><strong id="speed-value">中</strong>
+    </button>
   </div>
 </div>
 <footer><button id="reset">↺ 新一杯</button><span id="volume"></span><button id="save">保存 ↓</button><button id="replay-open" disabled>▷ 回放</button></footer>
-<dialog id="lessons" aria-labelledby="lessons-title"><div class="sheet-head"><h2 id="lessons-title">拉花示范</h2><button id="lessons-close" aria-label="关闭示范列表">×</button></div><button id="heart-lesson" data-lesson="heart">▷　大白心 · 入门</button><button data-lesson="layered">▷　千层心 · 进阶</button><button data-lesson="tulip">▷　三层郁金香 · 进阶</button></dialog>
-<dialog id="history" aria-labelledby="history-title"><div class="sheet-head"><h2 id="history-title">拉花历史</h2><button id="history-close" aria-label="关闭历史">×</button></div><div id="history-list"></div></dialog>
-<dialog id="viewer" aria-labelledby="viewer-title"><div class="sheet-head"><h2 id="viewer-title">本杯回放</h2><button id="viewer-close" aria-label="关闭">×</button></div><img id="viewer-img" alt="拉花杯面"><button id="history-play">▷ 在杯中回放</button></dialog>
+<dialog id="lessons" aria-labelledby="lessons-title"><div class="sheet-head"><h2 id="lessons-title" tabindex="-1" autofocus>拉花示范</h2><button id="lessons-close" class="sheet-close" aria-label="关闭示范列表"></button></div><button id="guide-open">新手引导</button><button id="heart-lesson" data-lesson="heart">▷　大白心 · 入门</button><button data-lesson="layered">▷　千层心 · 进阶</button><button data-lesson="tulip">▷　三层郁金香 · 进阶</button></dialog>
+<dialog id="history" aria-labelledby="history-title"><div class="sheet-head"><h2 id="history-title" tabindex="-1" autofocus>拉花历史</h2><button id="history-close" class="sheet-close" aria-label="关闭历史"></button></div><div id="history-list"></div></dialog>
+<dialog id="viewer" aria-labelledby="viewer-title"><div class="sheet-head"><h2 id="viewer-title" tabindex="-1" autofocus>本杯回放</h2><button id="viewer-close" class="sheet-close" aria-label="关闭"></button></div><img id="viewer-img" alt="拉花杯面"><button id="history-play">▷ 在杯中回放</button></dialog>
 <p id="archive-error" role="alert" hidden></p>
-<dialog id="card"><img id="photo" alt="我的咖啡拉花"><p>长按图片即可保存</p><button id="close">返回练习</button></dialog></main><script src="fluid.js?v=lesson-pull-through"></script><script src="gpu.js?v=pull-through"></script><script src="history.js?v=recent-ten"></script><script src="studio.js?v=stick-long-travel"></script></html>
+<dialog id="card" aria-labelledby="card-caption"><img id="photo" alt="我的咖啡拉花"><p id="card-caption" tabindex="-1" autofocus>长按图片即可保存</p><button id="close">返回练习</button></dialog></main><script src="fluid.js?v=lesson-pull-through"></script><script src="gpu.js?v=pull-through"></script><script src="dialogs.js?v=soft-dialogs"></script><script src="history.js?v=soft-dialogs"></script><script src="studio.js?v=soft-dialogs"></script></html>

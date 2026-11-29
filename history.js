@@ -12,8 +12,8 @@ class CupHistory{
     this.replayButton=document.getElementById('replay-open');
     this.image=document.getElementById('cup-film');
     document.getElementById('history-open').onclick=()=>this.openHistory();
-    document.getElementById('history-close').onclick=()=>this.history.close();
-    document.getElementById('viewer-close').onclick=()=>this.viewer.close();
+    document.getElementById('history-close').onclick=()=>closeDialog(this.history);
+    document.getElementById('viewer-close').onclick=()=>closeDialog(this.viewer);
     document.getElementById('history-play').onclick=()=>this.startPlayback(this.selected);
     document.addEventListener('keydown',e=>{if(e.key==='Escape' && this.active)this.stop()});
     this.viewer.addEventListener('close',()=>{this.selected=null});
@@ -89,7 +89,7 @@ class CupHistory{
     await this.retainRecent(await this.db(),record);
   }
   async openHistory(){
-    this.history.showModal();this.list.textContent='读取中…';
+    showDialog(this.history);this.list.textContent='读取中…';
     try{
       const db=await this.db();
       await this.retainRecent(db);
@@ -103,7 +103,7 @@ class CupHistory{
         item.onclick=async()=>{
           try{
             const record=await this.request(db.transaction('cups').objectStore('cups').get(row.id));
-            if(this.history.open && !this.viewer.open)this.showDetail(record);
+            if(this.history.classList.contains('is-visible') && !this.viewer.open)this.showDetail(record);
           }catch{this.list.textContent='作品读取失败，请重新打开历史。'}
         };
       }
@@ -115,11 +115,12 @@ class CupHistory{
     this.selected=record;
     document.getElementById('viewer-title').textContent='历史作品';
     document.getElementById('viewer-img').src=record.cover;
-    this.viewer.showModal();
+    showDialog(this.viewer);
   }
-  startPlayback(record){
-    if(this.viewer.open)this.viewer.close();
-    if(this.history.open)this.history.close();
+  async startPlayback(record){
+    if(!record)return;
+    if(this.viewer.open && !await closeDialog(this.viewer))return;
+    if(this.history.open && !await closeDialog(this.history))return;
     this.active=compactReplay(record);
     this.previousImage=null;
     this.onPlayback(true);

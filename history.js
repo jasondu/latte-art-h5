@@ -19,8 +19,9 @@ class CupHistory{
     document.addEventListener('keydown',e=>{if(e.key==='Escape' && this.active)this.stop()});
     this.viewer.addEventListener('close',()=>{this.selected=null});
   }
-  begin(){
+  begin(cupCapacity){
     this.start=performance.now();
+    this.cupCapacity=cupCapacity;
     this.startedAt=Date.now();
     this.id=crypto.randomUUID();
     this.frames=[];this.poses=[];this.strokes=[];this.lastFrame=-Infinity;
@@ -51,7 +52,7 @@ class CupHistory{
   current(pose){
     const duration=this.elapsed(),cover=this.snapshot();
     this.settings(pose,duration);
-    return {id:this.id,startedAt:this.startedAt,duration,cover,strokes:this.strokes.map(s=>s.slice()),
+    return {id:this.id,startedAt:this.startedAt,cupCapacity:this.cupCapacity,duration,cover,strokes:this.strokes.map(s=>s.slice()),
       frames:[...this.frames,{t:duration,value:cover}],poses:this.poses.slice()};
   }
   db(){
@@ -72,7 +73,7 @@ class CupHistory{
       const cups=tx.objectStore('cups'),previews=tx.objectStore('previews');
       if(record){
         cups.put(record);
-        previews.put({id:record.id,startedAt:record.startedAt,cover:record.cover});
+        previews.put({id:record.id,startedAt:record.startedAt,cupCapacity:record.cupCapacity,cover:record.cover});
       }
       // The index returns primary keys in the same order as the history list.
       const keys=previews.index('startedAt').getAllKeys();
@@ -99,7 +100,9 @@ class CupHistory{
       if(!rows.length)this.list.textContent='还没有历史作品。倒奶后点「新一杯」即可保存。';
       for(const row of rows.reverse()){
         const item=document.createElement('button'),img=document.createElement('img'),date=document.createElement('span');
-        img.src=row.cover;img.alt='拉花成品';date.textContent=new Date(row.startedAt).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+        img.src=row.cover;img.alt='拉花成品';
+        const time=new Date(row.startedAt).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+        date.textContent=(row.cupCapacity??180)+' mL · '+time;
         item.append(img,date);this.list.append(item);
         item.onclick=async()=>{
           try{
@@ -124,7 +127,7 @@ class CupHistory{
     if(this.history.open && !await closeDialog(this.history))return;
     this.active=compactReplay(record);
     this.previousImage=this.previousPose=null;
-    this.onPlayback(true);
+    this.onPlayback(true,this.active.cupCapacity);
     for(const node of document.querySelectorAll('main > header,.table,footer button:not(#replay-open)'))node.inert=true;
     this.wasDisabled=this.replayButton.disabled;
     this.replayButton.disabled=false;
@@ -166,7 +169,7 @@ class CupHistory{
     const frame=at(this.active.frames);
     if(this.previousImage!==frame){this.image.src=frame;this.previousImage=frame}
     const pose=at(this.active.poses);
-    if(pose && this.previousPose!==pose){this.onPose(pose);this.previousPose=pose}
+    if(pose && this.previousPose!==pose){this.onPose(pose,this.active.cupCapacity);this.previousPose=pose}
   }
 }
 

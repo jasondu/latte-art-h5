@@ -36,7 +36,7 @@ function footprint(along,side2,span,r){
 // Depth-averaged surface flow. Velocities are measured in coarse cells per fixed step.
 class CupFlow {
   constructor(n=60,size=270) {
-    this.previousPool=null;this.pourDose=0;this.surfaceDose=0;this.poolCenterX=NaN;this.poolCenterY=NaN;this.lateralTravel=0;this.lateralMotion=0;this.sliding=0;this.poolLoad=0;this.bulk=0;this.surfaceShare=1;this.carry=0;
+    this.previousPool=null;this.pourDose=0;this.surfaceDose=0;this.poolCenterX=NaN;this.poolCenterY=NaN;this.lateralTravel=0;this.lateralMotion=0;this.sliding=0;this.sweepContact=0;this.poolLoad=0;this.bulk=0;this.surfaceShare=1;this.carry=0;
     this.n=n; this.size=size;
     const grid=()=>new Float32Array(n*n);
     this.plume=grid();this.nextPlume=grid();this.u=grid(); this.v=grid(); this.a=grid(); this.b=grid();
@@ -58,7 +58,7 @@ class CupFlow {
       if(Math.hypot(x+.5-n/2,y+.5-n/2)<n/2-1.2){this.mask[k]=1;this.cells.push(k)}
     }
   }
-  clear(){this.crema.set(this.cremaSeed);this.nextCrema.set(this.cremaSeed);this.previousPool=null;this.pourDose=0;this.surfaceDose=0;this.poolCenterX=NaN;this.poolCenterY=NaN;this.lateralTravel=0;this.lateralMotion=0;this.sliding=0;this.poolLoad=0;this.bulk=0;this.surfaceShare=1;this.carry=0;for(const f of [this.plume,this.nextPlume,this.u,this.v,this.a,this.b,this.surfaceU,this.surfaceV,this.p,this.q,this.ink,this.next,this.suspended,this.nextSuspended])f.fill(0)}
+  clear(){this.crema.set(this.cremaSeed);this.nextCrema.set(this.cremaSeed);this.previousPool=null;this.pourDose=0;this.surfaceDose=0;this.poolCenterX=NaN;this.poolCenterY=NaN;this.lateralTravel=0;this.lateralMotion=0;this.sliding=0;this.sweepContact=0;this.poolLoad=0;this.bulk=0;this.surfaceShare=1;this.carry=0;for(const f of [this.plume,this.nextPlume,this.u,this.v,this.a,this.b,this.surfaceU,this.surfaceV,this.p,this.q,this.ink,this.next,this.suspended,this.nextSuspended])f.fill(0)}
   step(jet){this.solveVelocity(jet);this.transport(jet)}
   solveVelocity(jet){
     const {n,mask,u,v,a,b,surfaceU,surfaceV,div,cells}=this;
@@ -130,7 +130,19 @@ class CupFlow {
     // Sliding a stream across the surface transfers only part of its lateral speed.
     const motionCoupling=(.60-.20*rate)/(1+5.5*Math.hypot(dx,dy));
     const surfacePush=forwardSpeed-.25*spread*Math.max(0,forwardSpeed-1.12);
-    const travel=this.stream.reduce((distance, segment)=>distance+n*segment.length,0);
+    const pathLength=this.stream.reduce((distance, segment)=>distance+segment.length,0);
+    const travel=n*pathLength;
+    // Even a slow, continuous sweep mixes the surface film. Track it across
+    // ticks so a repeated touch sample doesn't deposit a stationary white dot.
+    const sweep=Math.max(0,Math.min(1,(pathLength-.0015)/.0075));
+    const sweepContact=sweep*sweep*(3-2*sweep);
+    this.sweepContact=rate>0 ? Math.max(sweepContact,.55*this.sweepContact) : 0;
+    this.sweepMix=this.sweepContact*(1-height)**2*(1-.55*rocking);
+    // A quick, low pour leaves a compact white core before it can spread
+    // into a wide film. Keep the mixed-coffee footprint at its usual width.
+    const fast=Math.max(0,Math.min(1,(pathLength-.027)/.048));
+    const low=Math.max(0,1-height/.35);
+    this.fastCore=fast*fast*(3-2*fast)*low*low*(1-rocking);
     // A sweeping jet has a narrower surface footprint and mixes the film at its rim.
     const speedFraction=Math.max(0,Math.min(1,(travel/n-.001)/.011));
     const lateralShare=Math.abs(transverse)/Math.max(travel/n,.0001);
@@ -325,7 +337,7 @@ class CupFlow {
     const lift=tLift*tLift*(3-2*tLift);
     const core=.006*(.45+Math.sqrt(rate)),edge=.028*(.45+Math.sqrt(rate));
     const reach=lift>0 && moving ? 3*edge+.025 : 0;
-    const depositRadius=Math.hypot(radius/s,.65/s);
+    const depositRadius=Math.hypot(radius/s*(1-.32*this.fastCore),.65/s);
     const suspendedRadius=Math.hypot(2.4*radius/s,.009*high);
     const toneRadius=Math.max(3.3*radius/s,suspendedRadius);
     const margin=s*Math.max(shearRadius,toneRadius,depositRadius,reach)+1;
@@ -390,12 +402,15 @@ class CupFlow {
           ty*(bubbles[k+s]+tx*(bubbles[k+s+1]-bubbles[k+s]));
         if(rate>0){
           const index=y*s+x,peak=.34+.60*rate;
-          this.nextCrema[index]+=(.87-this.nextCrema[index])*rate*broad*.12*toneDose;
+          this.nextCrema[index]+=(.87-this.nextCrema[index])*rate*broad*.12*toneDose*(1-.60*this.sweepMix);
           c*=Math.exp(-.6*rate*this.sliding*Math.max(0,rimDose-dose));
-          const thick=moving ? -Math.expm1(-dose*peak) : dose*peak;
+          // The moving jet also mixes foam already at its contact point.
+          c*=Math.exp(-.22*rate*this.sweepMix*dose);
+          const opticalDepth=dose*peak*(1+3*this.fastCore);
+          const thick=moving ? -Math.expm1(-opticalDepth) : opticalDepth;
           const fine=dose*Math.min(1,.24+.38*rate+.48*this.carry);
           suspended+=(1-suspended)*rate*this.deepShare*(.52-.45*high)*bubblesDose;
-          c+=(1-c)*this.surfaceShare*(fine*high+thick*broad);
+          c+=(1-c)*this.surfaceShare*(fine*high+thick*broad*(1-.25*this.sweepMix*(1-this.fastCore)));
         }
         const rise=suspended*.085;
         this.nextSuspended[y*s+x]=suspended-rise;

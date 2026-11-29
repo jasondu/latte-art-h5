@@ -1,5 +1,6 @@
 const el=id=>document.getElementById(id);
 const cup=el('cup'), ctx=cup.getContext('2d',{alpha:false});
+const studio=cup.closest('main');
 let gpu;
 try {gpu=new GPUCup(540);cup.width=cup.height=540;} catch(error){console.warn('Using CPU fluid solver',error);}
 cup.dataset.renderer=gpu?'webgl2':'cpu';
@@ -68,11 +69,22 @@ function showPour(rate){
 }
 const recordings=new CupHistory(cup,active=>{
   cancelAnimationFrame(frame);frame=0;debt=0;
-  if(!active && (playing||settle))wake();
-});
+  if(active)studio.classList.add('controls-playing');
+  else{
+    controls();
+    if(playing||settle)wake();
+  }
+},displayReplayPose);
 let demoSession=false,archiving=false;
 function pose(){
-  return [Math.round(height*100),Math.round(stickRate()*100),speedIndex,heading,Math.round(volume)];
+  return [Math.round(height*100),Math.round(stickRate()*100),speedIndex,heading,Math.round(volume),
+    stickVisualX,stickVisualY,target ? lastJet?.rate??0 : 0];
+}
+function displayReplayPose([lift,rate,,,,x=0,y=0,pouring=0]){
+  displayStick(x,y);
+  displayHeight(lift/100);
+  displayFlow(rate/100);
+  showPour(pouring);
 }
 function captureCup(){
   if(!demoSession && volume>initialVolume)recordings.capture(pose());
@@ -84,11 +96,23 @@ function startCup(){
   recordings.first(pose());
 }
 const lessons={
-  heart:{pour:demoJet,duration:demoDuration},
-  layered:{pour:layeredHeartJet,duration:7.65},
-  tulip:{pour:tulipJet,duration:7.47}
+  heart:{pour:demoJet,duration:demoDuration,baseRate:.83},
+  layered:{pour:layeredHeartJet,duration:7.65,baseRate:.77},
+  tulip:{pour:tulipJet,duration:7.47,baseRate:.87}
 };
 let activeLesson=lessons.heart;
+function displayLessonControls(jet){
+  const lift=jet?.height??0,rate=jet?.rate??0;
+  const reduction=jet ? Math.max(0,1-rate/activeLesson.baseRate) : 0;
+  // Convert the lesson's lift and reduction back to the thumb's circular travel.
+  const x=reduction<lift ? .9*reduction : reduction;
+  const y=lift<reduction ? .9*lift : lift;
+  const scale=Math.max(lift,reduction)/(Math.hypot(x,y)||1);
+  displayStick(x*scale,y*scale);
+  displayHeight(lift);
+  displayFlow(rate);
+  showPour(rate);
+}
 function orientLessonJet(jet){
   if(!jet)return null;
   // Lesson paths point down in canvas coordinates. Turn them around the cup center.
@@ -116,12 +140,17 @@ async function replaceCup(demo){
   }finally{archiving=false}
 }
 function controls(){
+  studio.classList.toggle('controls-playing',playing||Boolean(recordings.active));
   pitcherHeight.setAttribute('aria-disabled',playing);
   headingControl.disabled=playing;
-  showPour(target||playing ? lastJet?.rate??0 : 0);
-  displayHeight(playing ? (lastJet?.height ?? 0) : height);
-  const rate=demoSession ? (playing ? lastJet?.rate??0 : 0) : stickRate();
-  displayFlow(rate);
+  if(playing)displayLessonControls(lastJet);
+  else{
+    displayStick(stickVisualX,stickVisualY);
+    displayHeight(height);
+    displayFlow(stickRate());
+    showPour(target ? lastJet?.rate??0 : 0);
+    if(!demoSession && !recordings.active)recordings.settings(pose());
+  }
   el('demo-icon').textContent=playing?'■':'▷';
   el('demo-label').textContent=playing?'停止示范':'看示范';
 }
@@ -142,7 +171,6 @@ function step(path=null,portion=1,finish=false){
       }));
     }
     time+=tick;
-    displayHeight(jet?.height ?? 0);
     if(time>=activeLesson.duration){playing=false;lastJet=null;settle=48;controls()}
   }else if(target){
 
@@ -152,7 +180,7 @@ function step(path=null,portion=1,finish=false){
     jet={...end,path,rate:stickRate()*portion,height,finish};
   }
   jet=admit(jet,tick);
-  if(playing)displayFlow(jet?.rate??0);
+  if(playing)displayLessonControls(jet);
   if(jet){impactPoint=jet;if(!playing)displayHeight(jet.height)}
   impact+=((jet?jet.height*Math.sqrt(jet.rate):0)-impact)*.22;
   phase=(phase+tick*2)%1;
@@ -162,7 +190,7 @@ function step(path=null,portion=1,finish=false){
     jet.dx=continuous?Math.max(-2,Math.min(2,(jet.x-lastJet.x)*(flow.n??60))):0;
     jet.dy=continuous?Math.max(-2,Math.min(2,(jet.y-lastJet.y)*(flow.n??60))):0;
   }
-  showPour(jet?.rate??0);
+  if(!playing)showPour(jet?.rate??0);
   flow.step(jet);lastJet=jet;
   if(!playing&&!target)settle=Math.max(0,settle-1);
 }
@@ -253,6 +281,7 @@ const pourPad=el('pour-pad'),flowInput=el('milk-rate');
 const stickRadius=parseFloat(getComputedStyle(pourPad).getPropertyValue('--stick-travel'));
 let padGesture=null;
 let stickX=0,stickY=0;
+let stickVisualX=0,stickVisualY=0;
 const stickKeys=new Set();
 const arrowKeys=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'];
 function stickHeight(){
@@ -270,14 +299,16 @@ function displayHeight(value){
   const percent=Math.round(value*100);
   pitcherHeight.style.setProperty('--height-fill',value);
   pitcherHeightValue.textContent=percent+'%';
-  if(!demoSession)recordings.settings([percent,...pose().slice(1)]);
 }
 function setBaseHeight(value){
   baseHeight=Math.max(0,Math.min(100,value))/100;
   pitcherHeight.setAttribute('aria-valuenow',Math.round(baseHeight*100));
   height=stickHeight();
   manualHeight=pointer!==null;
-  if(!playing)displayHeight(height);
+  if(!playing){
+    displayHeight(height);
+    if(!demoSession)recordings.settings(pose());
+  }
 }
 let pitcherDrag=null;
 pitcherHeight.onpointerdown=e=>{
@@ -312,7 +343,7 @@ pitcherHeight.onkeydown=e=>{
   e.preventDefault();
 };
 pourPad.onpointerdown=e=>{
-  if(padGesture || e.button!==0)return;
+  if(playing || padGesture || e.button!==0)return;
   e.preventDefault();
   stickKeys.clear();
   padGesture={id:e.pointerId,x:e.clientX,y:e.clientY};
@@ -322,20 +353,26 @@ pourPad.onpointerdown=e=>{
 };
 function setStick(x,y){
   const distance=Math.hypot(x,y);
-  const visualScale=stickRadius/Math.max(stickRadius,distance);
-  pourPad.style.setProperty('--stick-x',x*visualScale+'px');
-  pourPad.style.setProperty('--stick-y',-y*visualScale+'px');
+  const visualScale=Math.max(stickRadius,distance);
+  stickVisualX=x/visualScale;
+  stickVisualY=y/visualScale;
 
   // Keep the thumb on a circle, but let both controls reach full travel at a diagonal.
   const reach=Math.min(1,distance/stickRadius);
   const axisLimit=.9*Math.max(Math.abs(x),Math.abs(y)) || 1;
   stickX=reach*Math.max(-1,Math.min(1,x/axisLimit));
   stickY=reach*Math.max(-1,Math.min(1,y/axisLimit));
-  if(playing)return;
   height=stickHeight();
+  if(playing || recordings.active)return;
+  displayStick(stickVisualX,stickVisualY);
   displayHeight(height);
   displayFlow(stickRate());
+  if(!demoSession)recordings.settings(pose());
   checkGuideStick();
+}
+function displayStick(x,y){
+  pourPad.style.setProperty('--stick-x',x*stickRadius+'px');
+  pourPad.style.setProperty('--stick-y',-y*stickRadius+'px');
 }
 function movePad(e){
   if(padGesture?.id!==e.pointerId)return;
@@ -356,7 +393,7 @@ function updateStickKeys(){
   setStick(x*stickRadius,y*stickRadius);
 }
 pourPad.onkeydown=pourPad.onkeyup=e=>{
-  if(padGesture || !arrowKeys.includes(e.key))return;
+  if(playing || padGesture || !arrowKeys.includes(e.key))return;
   e.preventDefault();
   if(e.type==='keydown')stickKeys.add(e.key);
   else stickKeys.delete(e.key);

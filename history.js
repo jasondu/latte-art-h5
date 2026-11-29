@@ -1,7 +1,8 @@
 // Store rendered frames so playback reproduces the original device's fluid solver.
 class CupHistory{
-  constructor(cup,onPlayback){
+  constructor(cup,onPlayback,onPose){
     this.onPlayback=onPlayback;
+    this.onPose=onPose;
     this.cup=cup;
     this.buffer=document.createElement('canvas');
     this.buffer.width=this.buffer.height=Math.min(384,cup.width);
@@ -28,10 +29,10 @@ class CupHistory{
   startStroke(){this.strokes.push([this.elapsed()])}
   endStroke(){const stroke=this.strokes.at(-1);if(stroke?.length===1)stroke.push(this.elapsed())}
   elapsed(){return Math.max(0,Math.round(performance.now()-this.start))}
-  settings(pose){
+  settings(pose,t=this.elapsed()){
     if(!this.poses)return;
     const prev=this.poses.at(-1);
-    if(!prev || pose.some((v,i)=>v!==prev.value[i]))this.poses.push({t:this.elapsed(),value:pose});
+    if(!prev || pose.some((v,i)=>v!==prev.value[i]))this.poses.push({t,value:pose});
   }
   first(pose){
     this.frames=[{t:0,value:this.snapshot()}];this.poses=[{t:0,value:pose}];
@@ -42,14 +43,14 @@ class CupHistory{
   }
   capture(pose){
     const t=this.elapsed();
-    this.settings(pose);
+    this.settings(pose,t);
     if(t-this.lastFrame<65)return;
     this.frames.push({t,value:this.snapshot()});this.lastFrame=t;
     document.getElementById('replay-open').disabled=false;
   }
   current(pose){
     const duration=this.elapsed(),cover=this.snapshot();
-    this.settings(pose);
+    this.settings(pose,duration);
     return {id:this.id,startedAt:this.startedAt,duration,cover,strokes:this.strokes.map(s=>s.slice()),
       frames:[...this.frames,{t:duration,value:cover}],poses:this.poses.slice()};
   }
@@ -122,7 +123,7 @@ class CupHistory{
     if(this.viewer.open && !await closeDialog(this.viewer))return;
     if(this.history.open && !await closeDialog(this.history))return;
     this.active=compactReplay(record);
-    this.previousImage=null;
+    this.previousImage=this.previousPose=null;
     this.onPlayback(true);
     for(const node of document.querySelectorAll('main > header,.table,footer button:not(#replay-open)'))node.inert=true;
     this.wasDisabled=this.replayButton.disabled;
@@ -133,7 +134,7 @@ class CupHistory{
   }
   stop(){
     if(!this.active)return;
-    this.pause();this.active=null;this.previousImage=null;
+    this.pause();this.active=null;this.previousImage=this.previousPose=null;
     this.replayButton.textContent='▷ 回放';
     this.replayButton.disabled=this.wasDisabled;
     this.image.hidden=true;this.image.removeAttribute('src');
@@ -156,6 +157,7 @@ class CupHistory{
   }
   render(t){
     const at=arr=>{
+      if(!arr.length)return null;
       let lo=0,hi=arr.length;
       while(lo+1<hi){const mid=(lo+hi)>>1;if(arr[mid].t<=t)lo=mid;else hi=mid}
       return arr[lo].value;
@@ -163,18 +165,20 @@ class CupHistory{
     this.position=t;
     const frame=at(this.active.frames);
     if(this.previousImage!==frame){this.image.src=frame;this.previousImage=frame}
-
+    const pose=at(this.active.poses);
+    if(pose && this.previousPose!==pose){this.onPose(pose);this.previousPose=pose}
   }
 }
 
 // Keep hand motion at its original speed and give each gap a 300 ms beat.
 function compactReplay(record){
+  const poses=record.poses??[];
   let strokes=record.strokes;
   if(!strokes?.length){
     // Older recordings have timestamped volume changes but no pointer events.
     strokes=[];
-    let previous=record.poses[0]?.value[4];
-    for(const {t,value} of record.poses){
+    let previous=poses[0]?.value[4];
+    for(const {t,value} of poses){
       if(value[4]>previous){
         const last=strokes.at(-1);
         if(last && t-last[1]<=350)last[1]=t;
@@ -203,5 +207,5 @@ function compactReplay(record){
       return {t:start+duration*Math.min(1,Math.max(0,(e.t-a)/(b-a||1))),value:e.value};
     });
   }
-  return {...record,duration:clock,frames:retime(record.frames),poses:retime(record.poses)};
+  return {...record,duration:clock,frames:retime(record.frames),poses:retime(poses)};
 }

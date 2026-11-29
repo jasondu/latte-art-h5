@@ -1,8 +1,14 @@
 # latte-art-h5 · 一杯拉花
 
+**简体中文** · [English](README.en.md)
+
 一杯拉花是一个在浏览器里运行的咖啡拉花练习台。按住杯面倒奶，移动落点铺花，再抬高奶缸、收细奶流，从图案中心划过。杯面的颜色和奶泡形状由每一步的注奶与流动实时生成。
 
 **在线体验** [latte.wxa.net.cn](https://latte.wxa.net.cn/)
+
+<p align="center">
+  <img src="pour-stages.jpg" width="810" alt="杯面拉花的三个阶段，从铺底、叠花到穿心收线">
+</p>
 
 ## 技术栈
 

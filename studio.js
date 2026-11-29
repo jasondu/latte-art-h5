@@ -1,4 +1,8 @@
 const el=id=>document.getElementById(id);
+function trackFeature(event,data){
+  if(location.hostname!=='latte.wxa.net.cn')return;
+  try{window.umami?.track(event,data)?.catch(()=>{})}catch{}
+}
 const cup=el('cup'), ctx=cup.getContext('2d',{alpha:false});
 const studio=cup.closest('main');
 let gpu;
@@ -51,7 +55,9 @@ const headingControl=el('heading');
 function admit(jet,dt){
   if(!jet || jet.rate<=0 || volume>=capacity)return null;
   const added=Math.min(capacity-volume,jet.rate*maxRate*dt);
+  const firstPour=!demoSession && volume===cupProfiles[capacity].espresso && added>0;
   volume+=added;
+  if(firstPour)trackFeature('pour_started',{mode:beginnerMode?'beginner':'advanced',cup_ml:capacity});
   return {...jet,forwardSpeed:forwardSpeedPresets[playing ? 1 : speedIndex].factor,heading:heading*Math.PI/180,rate:added/(maxRate*dt)};
 }
 const layer=document.createElement('canvas');layer.width=layer.height=cup.width;
@@ -91,12 +97,13 @@ const pitcherTravel=pitcherPreview.querySelector('.pitcher-height-fill').height.
 function showPour(rate){
   pitcherTilt.style.transform='rotate('+ (rate>0 ? -12-48*rate : 0) +'deg)';
 }
-const recordings=new CupHistory(cup,(active,replaySize=180)=>{
+const recordings=new CupHistory(cup,(active,replaySize=180,source)=>{
   cancelAnimationFrame(frame);frame=0;debt=0;
   studio.dataset.cupSize=active ? replaySize : capacity;
   // The oldest recordings without pose data started with 36 mL.
   displayVolume(active ? (recordings.active.poses[0]?.value[4]??36) : volume,active ? replaySize : capacity);
   if(active){
+    trackFeature('replay_started',{source,cup_ml:replaySize});
     releaseFinish();
     studio.classList.add('controls-playing');
   }
@@ -159,7 +166,7 @@ function orientLessonJet(jet){
     default:return jet;
   }
 }
-async function replaceCup(demo,nextCapacity=capacity){
+async function replaceCup(lesson,nextCapacity=capacity){
   if(archiving || pointer!==null)return;
   archiving=true;
   try{
@@ -171,7 +178,11 @@ async function replaceCup(demo,nextCapacity=capacity){
       try{localStorage.setItem(cupSizeKey,String(capacity))}catch{}
     }
     startCup();
-    if(demo){activeLesson=demo;demoSession=true;playing=true;controls();wake()}
+    const demo=lessons[lesson];
+    if(demo){
+      activeLesson=demo;demoSession=true;playing=true;controls();wake();
+      trackFeature('demo_started',{lesson,cup_ml:capacity});
+    }
     el('archive-error').hidden=true;
   }catch{
     el('archive-error').textContent='历史保存失败，当前作品已保留。请检查浏览器存储空间后重试。';
@@ -622,7 +633,7 @@ el('lessons-close').onclick=()=>closeDialog(el('lessons'));
 for(const button of el('lessons').querySelectorAll('[data-lesson]'))button.onclick=async()=>{
   if(!await closeDialog(el('lessons')))return;
   if(guideStep)dismissGuide();
-  replaceCup(lessons[button.dataset.lesson]);
+  replaceCup(button.dataset.lesson);
 };
 el('save').onclick=()=>{
   const out=document.createElement('canvas');out.width=out.height=880;
@@ -631,6 +642,8 @@ el('save').onclick=()=>{
   g.beginPath();g.arc(440,418,370,0,2*Math.PI);g.fill();
   g.beginPath();g.arc(440,418,346,0,2*Math.PI);g.clip();g.drawImage(cup,94,72,692,692);
   el('photo').src=out.toDataURL();showDialog(el('card'));
+  const source=demoSession?'demo':volume>cupProfiles[capacity].espresso?'practice':'empty';
+  trackFeature('artwork_generated',{source,cup_ml:capacity});
 };
 el('close').onclick=()=>closeDialog(el('card'));
 el('replay-open').onclick=()=>{
@@ -701,7 +714,7 @@ el('guide-open').onclick=async()=>{
 el('guide-skip').onclick=el('guide-finish').onclick=dismissGuide;
 el('guide-demo').onclick=()=>{
   dismissGuide();
-  replaceCup(lessons.heart);
+  replaceCup('heart');
 };
 startCup();
 let seenGuide=false;

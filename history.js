@@ -15,7 +15,7 @@ class CupHistory{
     document.getElementById('history-open').onclick=()=>this.openHistory();
     document.getElementById('history-close').onclick=()=>closeDialog(this.history);
     document.getElementById('viewer-close').onclick=()=>closeDialog(this.viewer);
-    document.getElementById('history-play').onclick=()=>this.startPlayback(this.selected);
+    document.getElementById('history-play').onclick=()=>this.startPlayback(this.selected,'history');
     document.addEventListener('keydown',e=>{if(e.key==='Escape' && this.active)this.stop()});
     this.viewer.addEventListener('close',()=>{this.selected=null});
   }
@@ -114,20 +114,20 @@ class CupHistory{
     }catch{this.list.textContent='无法读取本机历史，请检查浏览器存储权限。'}
   }
   request(req){return new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
-  replay(pose){this.startPlayback(this.current(pose))}
+  replay(pose){this.startPlayback(this.current(pose),'current')}
   showDetail(record){
     this.selected=record;
     document.getElementById('viewer-title').textContent='历史作品';
     document.getElementById('viewer-img').src=record.cover;
     showDialog(this.viewer);
   }
-  async startPlayback(record){
+  async startPlayback(record,source){
     if(!record)return;
     if(this.viewer.open && !await closeDialog(this.viewer))return;
     if(this.history.open && !await closeDialog(this.history))return;
     this.active=compactReplay(record);
     this.previousImage=this.previousPose=null;
-    this.onPlayback(true,this.active.cupCapacity);
+    this.onPlayback(true,this.active.cupCapacity,source);
     for(const node of document.querySelectorAll('main > header,.table,footer button:not(#replay-open)'))node.inert=true;
     this.wasDisabled=this.replayButton.disabled;
     this.replayButton.disabled=false;

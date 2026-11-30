@@ -1,6 +1,8 @@
 // Each message follows the order in supportedLocales.
 const supportedLocales=['zh-CN','en','zh-TW','id','vi','th'];
 const translations={
+  needleTool: ["雕花针", "Etching pen", "雕花針", "Pena latte", "Bút vẽ latte", "เข็มวาดลาย"],
+  needleHint: ["拖动杯面上的奶泡和咖啡纹路", "Drag the foam and crema on the coffee surface", "拖曳杯面上的奶泡和咖啡紋路", "Seret busa dan crema di permukaan kopi", "Kéo bọt sữa và lớp crema trên mặt cà phê", "ลากฟองนมและครีมาบนผิวกาแฟ"],
   nozzleWidth: ["壶嘴宽度", "Spout width", "壺嘴寬度", "Lebar cerat", "Độ rộng vòi", "ความกว้างปากเหยือก"],
   narrower: ["更细", "Narrower", "更細", "Lebih sempit", "Hẹp hơn", "แคบลง"],
   wider: ["更宽", "Wider", "更寬", "Lebih lebar", "Rộng hơn", "กว้างขึ้น"],

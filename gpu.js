@@ -22,6 +22,7 @@ class GPUCup {
     this.update=program(`
       uniform vec2 path[5];
       uniform int segments;
+      uniform bool etching;
       float footprint(float along,float side2,float span,float r){
         float r2=r*r,peak=1.-side2/r2;
         if(peak<=0.)return 0.;
@@ -79,6 +80,19 @@ class GPUCup {
             trace-=delta*lift*drag;
           }
         }
+        if(etching){
+          // Match the CPU solver: drag the surface backward through the needle's wake.
+          for(int j=3;j>=0;j--){
+            if(j>=segments)continue;
+            vec2 line=path[j+1]-path[j],offset=trace-path[j];
+            float span=length(line);
+            if(span<1e-6)continue;
+            vec2 axis=line/span;
+            offset-=axis*clamp(dot(offset,axis),0.,span);
+            float weight=max(0.,1.-dot(offset,offset)/(.023*.023));
+            trace-=line*(weight*weight*.94*min(1.,.021/span));
+          }
+        }
         float c=texture(state,trace).z;
         vec2 f=fract(trace*sz-.5), near=(floor(trace*sz)+.5)*px;
         float mid=texture(state,near).z;
@@ -112,7 +126,7 @@ class GPUCup {
       color=vec4(mix(espresso,vec3(.995,.967,.89),smoothstep(.008,0.82,foam))+(grain-.5)*.013,1);
     }`);
     this.bulkLocation=gl.getUniformLocation(this.display,'bulk');
-    this.uniforms=Object.fromEntries(['path[0]','segments','field','rate','height','finish','surfaceShare','deepShare','sliding','sweepMix','fastCore','nozzleScale'].map(k=>[k,gl.getUniformLocation(this.update,k)]));
+    this.uniforms=Object.fromEntries(['path[0]','segments','etching','field','rate','height','finish','surfaceShare','deepShare','sliding','sweepMix','fastCore','nozzleScale'].map(k=>[k,gl.getUniformLocation(this.update,k)]));
     this.targets=[0,1].map(()=>{
       const tex=gl.createTexture(),fb=gl.createFramebuffer();
       gl.bindTexture(gl.TEXTURE_2D,tex);
@@ -143,13 +157,13 @@ class GPUCup {
       gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,this.size,this.size,gl.RGBA,gl.FLOAT,this.seed);
     }
   }
-  step(jet){
-    const gl=this.gl,u=this.uniforms,dt=1/30;
+  step(jet,needlePath){
+    const gl=this.gl,u=this.uniforms;
     const x=jet?.x??0,y=1-(jet?.y??0),sx=jet?.fromX??x,sy=1-(jet?.fromY??jet?.y??0);
     gl.useProgram(this.update);
-    const points=jet?.path ?? [{x:sx,y:1-sy},{x,y:1-y}];
+    const points=needlePath ?? jet?.path ?? [{x:sx,y:1-sy},{x,y:1-y}];
     gl.uniform2fv(u['path[0]'],new Float32Array(points.flatMap(p=>[p.x,1-p.y])));
-    gl.uniform1i(u.segments,points.length-1);
+    gl.uniform1i(u.segments,points.length-1);gl.uniform1i(u.etching,needlePath?1:0);
     gl.uniform1f(u.rate,jet?.rate??0);gl.uniform1f(u.height,jet?.height??0);gl.uniform1f(u.finish,jet?.finish?1:0);
     this.motion.solveVelocity(jet);
     gl.uniform1f(u.sweepMix,this.motion.sweepMix);

@@ -59,7 +59,7 @@ class CupFlow {
     }
   }
   clear(){this.crema.set(this.cremaSeed);this.nextCrema.set(this.cremaSeed);this.previousPool=null;this.pourDose=0;this.surfaceDose=0;this.poolCenterX=NaN;this.poolCenterY=NaN;this.lateralTravel=0;this.lateralMotion=0;this.sliding=0;this.sweepContact=0;this.poolLoad=0;this.bulk=0;this.surfaceShare=1;this.carry=0;for(const f of [this.plume,this.nextPlume,this.u,this.v,this.a,this.b,this.surfaceU,this.surfaceV,this.p,this.q,this.ink,this.next,this.suspended,this.nextSuspended])f.fill(0)}
-  step(jet){this.solveVelocity(jet);this.transport(jet)}
+  step(jet,needlePath){this.solveVelocity(jet);this.transport(jet,needlePath)}
   solveVelocity(jet){
     const {n,mask,u,v,a,b,surfaceU,surfaceV,div,cells}=this;
     // Centre the forcing footprint on the part of the stream in this step.
@@ -325,8 +325,10 @@ class CupFlow {
     [this.plume,this.nextPlume]=[this.nextPlume,this.plume];
 
   }
-  transport(jet){
+  transport(jet,needlePath){
     const {size:s,n,ink,next,a,b}=this,ratio=n/s;
+    const needle=needlePath ? streamSegments({path:needlePath}).filter(segment=>segment.length>1e-6) : [];
+    const needleRadius=.023;
     const jx=jet?jet.x*s:0, jy=jet?jet.y*s:0;
     const rate=jet?.rate || 0, broad=(1-(jet?.height ?? 0));
     const radius=(1-.2*this.sliding)*s*((.00135+.0009*rate)*(1-broad)+(.003+.015*Math.sqrt(rate)+.037*Math.sqrt(rate)*broad*broad)*broad*broad);
@@ -357,6 +359,15 @@ class CupFlow {
         const vx=(1-fy)*(a[i]+fx*(a[i+1]-a[i]))+fy*(a[i+n]+fx*(a[i+n+1]-a[i+n]));
         const vy=(1-fy)*(b[i]+fx*(b[i+1]-b[i]))+fy*(b[i+n]+fx*(b[i+n+1]-b[i+n]));
         let traceX=x-vx/ratio,traceY=y-vy/ratio;
+        // Backtrack through each narrow wake so its stroke carries existing surface material.
+        for(let j=needle.length-1;j>=0;j--){
+          const seg=needle[j],ox=traceX/s-seg.a.x,oy=traceY/s-seg.a.y;
+          const along=Math.max(0,Math.min(seg.length,ox*seg.ux+oy*seg.uy));
+          const r2=(ox-along*seg.ux)**2+(oy-along*seg.uy)**2;
+          const weight=Math.max(0,1-r2/needleRadius**2);
+          const drag=weight*weight*.94*Math.min(1,.021/seg.length);
+          traceX-=s*seg.dx*drag;traceY-=s*seg.dy*drag;
+        }
         let dose=0,rimDose=0,bubblesDose=0,toneDose=0;
         if(rate>0 && x>=left && x<=right && y>=top && y<=bottom){
           for(let j=0;j<stream.length;j++){
@@ -461,21 +472,31 @@ function lessonCut(progress,startY,endY,startHeight,startRate,cutRate){
     rate:(startRate+(cutRate-startRate)*lift)*shutoff
   };
 }
-// Basic solid heart: integrate, lay a single pool, then cut through its centre.
-const demoDuration=6.6;
+// Keep the low pour on the centreline as the foam grows, then cut across it.
+const heartCutStart=5.3;
+const heartCutEnd=6.29;
+const demoDuration=heartCutEnd+.10;
+const heartPoolRate=.83;
 function demoJet(t){
   if(t<2.6)return {x:.5+.05*Math.cos(6*t),y:.5+.05*Math.sin(6*t),rate:.79,height:.96};
   if(t<2.85){
     const u=(t-2.6)/.25;
     const x=.5+.05*Math.cos(15.6),y=.5+.05*Math.sin(15.6);
-    return {x:x+(.5-x)*u,y:y+(.30-y)*u,rate:.79+.04*u,height:.96-.91*u};
+    return {x:x+(.5-x)*u,y:y+(.35-y)*u,rate:.79+(heartPoolRate-.79)*u,height:.96-.91*u};
   }
-  if(t<5.15){
-    const u=(t-2.85)/2.3;
-    return {x:.5,y:.30+.12*u,rate:.83,height:.05};
+  if(t<heartCutStart){
+    const u=(t-2.85)/(heartCutStart-2.85);
+    return {x:.5,y:.35+.15*u,rate:heartPoolRate,height:.05};
   }
-  if(t<6.5){
-    return lessonCut((t-5.15)/1.35,.42,.78,.05,.83,.34);
+  if(t<heartCutEnd){
+    const progress=(t-heartCutStart)/(heartCutEnd-heartCutStart);
+    const liftTime=Math.min(1,progress/.22);
+    const lift=liftTime*liftTime;
+    const travel=Math.max(0,(progress-.22)/.78);
+    const cutRate=heartPoolRate+(.24-heartPoolRate)*lift;
+    // Close the stream gently as the cut starts and faster past the foam edge.
+    const taper=1-travel**1.35;
+    return {x:.5,y:.5+.35*travel,height:.05+.83*lift,rate:cutRate*taper};
   }
   return null;
 }

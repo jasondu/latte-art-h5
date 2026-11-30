@@ -4,7 +4,8 @@ function trackFeature(event,data){
   try{window.umami?.track(event,data)?.catch(()=>{})}catch{}
 }
 const cup=el('cup'), ctx=cup.getContext('2d',{alpha:false});
-const studio=cup.closest('main');
+const studio=cup.closest('main'),needleTool=el('needle-tool');
+let needleActive=false;
 let gpu;
 try {gpu=new GPUCup(540);cup.width=cup.height=540;} catch(error){console.warn('Using CPU fluid solver',error);}
 cup.dataset.renderer=gpu?'webgl2':'cpu';
@@ -62,7 +63,8 @@ function admit(jet,dt){
   const firstPour=!demoSession && volume===cupProfiles[capacity].espresso && added>0;
   volume+=added;
   if(firstPour)trackFeature('pour_started',{mode:beginnerMode?'beginner':'advanced',cup_ml:capacity});
-  return {...jet,nozzleWidth:nozzleWidthInput.valueAsNumber/100,forwardSpeed:forwardSpeedPresets[playing ? 1 : speedIndex].factor,heading:heading*Math.PI/180,rate:added/(maxRate*dt)};
+  const forwardSpeed=playing ? activeLesson.forwardSpeed ?? forwardSpeedPresets[1].factor : forwardSpeedPresets[speedIndex].factor;
+  return {...jet,nozzleWidth:nozzleWidthInput.valueAsNumber/100,forwardSpeed,heading:heading*Math.PI/180,rate:added/(maxRate*dt)};
 }
 const layer=document.createElement('canvas');layer.width=layer.height=cup.width;
 const layerCtx=layer.getContext('2d');
@@ -130,6 +132,20 @@ function displayReplayPose([lift,rate,,,level,x=0,y=0,pouring=0,finish],size=180
   showPour(pouring);
   displayVolume(level,size);
 }
+function displayCupTool(){
+  studio.classList.toggle('needle-active',needleActive);
+  finishButton.disabled=needleActive;
+  needleTool.setAttribute('aria-pressed',needleActive);
+  cup.dataset.i18nAriaLabel=needleActive?'needleHint':'cupLabel';
+  cup.setAttribute('aria-label',translate(cup.dataset.i18nAriaLabel));
+}
+needleTool.onclick=()=>{
+  if(pointer!==null || playing || recordings.active)return;
+  needleActive=!needleActive;
+  releaseFinish();
+  if(needleActive && guideStep)dismissGuide();
+  controls();
+};
 function captureCup(){
   if(!demoSession && volume>cupProfiles[capacity].espresso)recordings.capture(pose());
 }
@@ -141,7 +157,7 @@ function startCup(){
   recordings.first(pose());
 }
 const lessons={
-  heart:{pour:demoJet,duration:demoDuration,baseRate:.83,cutStart:5.15},
+  heart:{pour:demoJet,duration:demoDuration,baseRate:heartPoolRate,cutStart:heartCutStart,forwardSpeed:.8},
   layered:{pour:layeredHeartJet,duration:7.65,baseRate:.77,cutStart:6.55},
   tulip:{pour:tulipJet,duration:7.47,baseRate:.87,cutStart:6.47}
 };
@@ -196,6 +212,8 @@ async function replaceCup(lesson,nextCapacity=capacity){
 function controls(){
   studio.classList.toggle('controls-playing',playing||Boolean(recordings.active));
   displayControlMode(beginnerMode);
+  needleTool.disabled=playing||pointer!==null;
+  displayCupTool();
   modeSwitch.disabled=playing||pointer!==null;
   settingsOpen.disabled=languageTip.disabled=pointer!==null;
   pitcherHeight.setAttribute('aria-disabled',playing);
@@ -213,13 +231,13 @@ function controls(){
   el('demo-label').textContent=playing?translate('stopDemo'):translate('demos');
 }
 function reset(){
-  cancelAnimationFrame(frame);frame=0;pointer=null;pending=[];target=lastJet=null;
+  cancelAnimationFrame(frame);frame=0;pointer=null;pending=[];target=lastJet=null;needleActive=false;
   finishStarted=finishPointer=null;finishProgress=0;
   playing=sample=false;time=debt=settle=count=0;penForce=null;manualHeight=false;height=stickHeight();volume=cupProfiles[capacity].espresso;impact=phase=0;flow.clear();paint();controls();
 }
 function wake(){if(!frame){stamp=performance.now();frame=requestAnimationFrame(loop)}}
 function step(path=null,portion=1,finish=false){
-  let jet=null;
+  let jet=null,needlePath=null;
   if(playing){
     jet=orientLessonJet(activeLesson.pour(time));
     if(jet){
@@ -231,8 +249,9 @@ function step(path=null,portion=1,finish=false){
     }
     time+=tick;
     if(time>=activeLesson.duration){playing=false;lastJet=null;settle=48;controls()}
+  }else if(target && needleActive){
+    needlePath=path;
   }else if(target){
-
     if(finishStarted!==null || stickY!==0 || penForce===null || manualHeight)height=stickHeight();
     else height+=(baseHeight+(1-baseHeight)*(1-penForce)-height)*.48;
     const end=path[path.length-1];
@@ -250,7 +269,7 @@ function step(path=null,portion=1,finish=false){
     jet.dy=continuous?Math.max(-2,Math.min(2,(jet.y-lastJet.y)*(flow.n??60))):0;
   }
   if(!playing)showPour(jet?.rate??0);
-  flow.step(jet);lastJet=jet;
+  flow.step(jet,needlePath);lastJet=jet;
   if(!playing&&!target)settle=Math.max(0,settle-1);
 }
 function loop(now){
@@ -285,11 +304,23 @@ function surfacePoint(p){
   return {x:.5+x*scale,y:.5+y*scale};
 }
 cup.onpointerdown=e=>{
-  if(archiving || pointer!==null || (volume>=capacity&&!playing))return;
-  if(sample||playing||demoSession)startCup();
+  if(archiving || recordings.active || pointer!==null || (e.pointerType==='mouse' && e.button!==0))return;
+  const start=point(e);
+  if(needleActive){
+    if(Math.hypot(start.x,start.y)>=surfaceScale()*.5)return;
+    if(demoSession){
+      // Keep the demo in the cup and record edits from that finished surface.
+      demoSession=false;
+      recordings.begin(capacity);
+      recordings.first(pose());
+    }
+  }else{
+    if(volume>=capacity && !playing)return;
+    if(sample||playing||demoSession)startCup();
+  }
   pointer=e.pointerId;cup.setPointerCapture(pointer);
-  target=point(e);strokeTime=eventTime(e);pending=[{...target,t:strokeTime}];
-  if(guideStep===1 || guideStep===3)guideStroke={step:guideStep,start:target,volume};
+  target=start;strokeTime=eventTime(e);pending=[{...target,t:strokeTime}];
+  if(!needleActive && (guideStep===1 || guideStep===3))guideStroke={step:guideStep,start:target,volume};
   recordings.startStroke();readPen(e);lastJet=null;count++;controls();wake();
 };
 function eventTime(e){
@@ -314,7 +345,9 @@ function takePath(endTime){
   const path=[];
   for(let i=0;i<=4;i++)path.push(sampleAt(strokeTime+(endTime-strokeTime)*i/4));
   strokeTime=endTime;
-  return path.map(surfacePoint);
+  if(!needleActive)return path.map(surfacePoint);
+  const scale=surfaceScale();
+  return path.map(({x,y})=>({x:.5+x/scale,y:.5+y/scale}));
 }
 cup.onpointermove=e=>{
   if(pointer!==e.pointerId)return;
@@ -406,7 +439,7 @@ function setFinishProgress(progress){
   if(!demoSession && !recordings.active)recordings.settings(pose());
 }
 function pressFinish(){
-  if(!beginnerMode || finishStarted!==null || playing || recordings.active)return false;
+  if(needleActive || !beginnerMode || finishStarted!==null || playing || recordings.active)return false;
   finishStarted=performance.now();
   displayFinish(true);
   wake();
@@ -739,6 +772,7 @@ function checkGuideStick(){
 }
 el('guide-open').onclick=async()=>{
   if(!await closeDialog(el('lessons')))return;
+  needleActive=false;displayCupTool();
   if(volume>=capacity-1)await replaceCup(false);
   if(volume<capacity-1)showGuide(1);
 };

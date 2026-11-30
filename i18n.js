@@ -88,13 +88,27 @@ const translations={
   replay: ["▷ 回放", "▷ Replay", "▷ 重播", "▷ Putar ulang", "▷ Phát lại"]
 };
 const localeKey='latte-studio-language';
-let currentLocale='zh-CN';
-function normalizeLocale(locale){
-  return supportedLocales.includes(locale)?locale:supportedLocales[0];
+function detectLocale(preferences){
+  for(const preference of preferences){
+    const [languageTag,...subtags]=preference.toLowerCase().split('-');
+    if(languageTag==='zh'){
+      if(subtags.includes('hant'))return 'zh-TW';
+      if(subtags.includes('hans'))return 'zh-CN';
+      return subtags.some(tag=>['tw','hk','mo'].includes(tag))?'zh-TW':'zh-CN';
+    }
+    const language=languageTag==='in'?'id':languageTag;
+    if(supportedLocales.includes(language))return language;
+  }
+  return 'en';
 }
-try{currentLocale=normalizeLocale(localStorage.getItem(localeKey))}catch{}
+let currentLocale=detectLocale(navigator.languages?.length?navigator.languages:[navigator.language||'']);
+try{
+  const saved=localStorage.getItem(localeKey);
+  if(supportedLocales.includes(saved))currentLocale=saved;
+}catch{}
 function setLocale(locale){
-  currentLocale=normalizeLocale(locale);
+  if(!supportedLocales.includes(locale))return;
+  currentLocale=locale;
   try{localStorage.setItem(localeKey,currentLocale)}catch{}
 }
 function translate(key,values={}){

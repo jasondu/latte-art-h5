@@ -14,15 +14,20 @@ button:focus-visible,input:focus-visible,#pour-pad:focus-visible,#pitcher-height
 .pitcher-preview{display:block;width:76px;height:116px;pointer-events:none}
 .pitcher-height-track{fill:#64544a}
 .pitcher-height-fill{fill:#edc59d;transform:scaleY(var(--height-fill));transform-origin:50% 100%;transform-box:fill-box}
+.settings-entry{position:relative}
+.settings-entry>#settings-open{width:100%}
+#language-tip{position:absolute;top:50%;left:calc(100% + 9px);z-index:4;min-height:32px;gap:4px;transform:translateY(-50%);border-radius:9px;border-color:#92785f;background:#3c322b;color:#f4dabd;padding:0 7px;font-size:11px}
+#language-tip::before{content:"";position:absolute;left:-4px;top:50%;width:6px;height:6px;transform:translateY(-50%) rotate(45deg);border:solid #92785f;border-width:0 0 1px 1px;background:#3c322b}
+#language-tip[hidden]{display:none}
 .pitcher-panel{display:flex;align-items:center}
 .pitcher-settings{display:grid;justify-items:start}
 #settings-open svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
-#settings-open:disabled{opacity:.65;cursor:default}
+#settings-open:disabled,#language-tip:disabled{opacity:.65;cursor:default}
 #mode-switch{display:flex;align-items:center;gap:6px;padding:0;background:none;border:0;color:#e9d8c6;font-size:11px}
-#mode-switch span{display:inline-block;position:relative;width:25px;height:14px;border-radius:10px;background:#51473e}
-#mode-switch span::before{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#d6c5b6}
-#mode-switch[aria-checked=true] span{background:#a77e59}
-#mode-switch[aria-checked=true] span::before{left:13px;background:#fff0db}
+#mode-switch .mode-indicator{display:inline-block;position:relative;width:25px;height:14px;border-radius:10px;background:#51473e}
+#mode-switch .mode-indicator::before{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#d6c5b6}
+#mode-switch[aria-checked=true] .mode-indicator{background:#a77e59}
+#mode-switch[aria-checked=true] .mode-indicator::before{left:13px;background:#fff0db}
 #mode-switch:disabled{opacity:.65;cursor:default}
 .pour-readouts{margin:0;display:grid;gap:5px;color:#e9d8c6;font-size:12px;font-variant-numeric:tabular-nums}
 .pour-readouts>div{display:flex;justify-content:space-between;gap:8px}
@@ -98,9 +103,10 @@ dialog img{width:100%;border-radius:12px}
 #settings{padding:16px}
 .setting-readout,.setting-range-labels{display:flex;justify-content:space-between;gap:12px;text-align:left}
 .setting-readout output{color:#ebcba7;font-variant-numeric:tabular-nums}
-#finish-duration{display:block;width:100%;height:36px;margin:3px 0 0;accent-color:#ebcba7}
-.setting-range-labels,#finish-duration-help{color:#d6c5b6;font-size:13px}
-#finish-duration-help{margin:12px 0 0;text-align:left}
+#settings input[type=range]{display:block;width:100%;height:36px;margin:3px 0 0;accent-color:#ebcba7}
+.setting-range-labels,#settings p{color:#d6c5b6;font-size:13px}
+#settings p{margin:12px 0 0;text-align:left}
+#settings p+.setting-readout{border-top:1px solid #645449;margin-top:16px;padding-top:16px}
 #history-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;color:#dfcdbd}
 #history-list:empty{display:block}
 #history-list button{padding:8px;border-radius:14px;white-space:normal;font-size:12px}
@@ -126,3 +132,9 @@ dialog img{width:100%;border-radius:12px}
 .guide-line::before{content:"";position:absolute;right:0;width:7px;height:7px;border-radius:50%;background:currentColor}
 [data-guide="2"] #pour-pad,[data-guide="2"] #finish-button{outline:2px solid #edc59d;outline-offset:3px}
 main:has([data-guide="2"]) .pour-readouts{outline:1px solid #b39775;outline-offset:6px;border-radius:3px}
+
+.language-setting{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;text-align:left}
+.language-setting select{min-height:44px;padding:0 10px;border:1px solid #736152;border-radius:10px;background:#342d29;color:#f4ece2;font:inherit}
+.language-setting select:focus-visible{outline:2px solid #ffe4bd;outline-offset:2px}
+:lang(en) .stick-hint-right{text-orientation:mixed;letter-spacing:0}
+.guide-actions{flex-wrap:wrap}

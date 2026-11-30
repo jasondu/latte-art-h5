@@ -1,23 +1,28 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#191b1d"><title>拉花练习台</title><link rel="stylesheet" href="style.css?v=settings-left">
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#191b1d"><title data-i18n="appTitle">拉花练习台</title><link rel="stylesheet" href="style.css?v=language-tip">
 <script defer src="https://cloud.umami.is/script.js" data-website-id="350eeeb2-e486-439b-ac71-3b33dfd89e9f" data-domains="latte.wxa.net.cn"></script>
 <main><header>
   <div class="header-actions">
     <button id="demo"><span class="header-icon" id="demo-icon" aria-hidden="true">▷</span><span id="demo-label">看示范</span></button>
-    <button id="history-open"><span class="header-icon" aria-hidden="true">◷</span><span>看历史</span></button>
-    <button id="settings-open" type="button" aria-haspopup="dialog" aria-controls="settings">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m10 3-.6 2.3-1.6.9-2.3-.6-2 3.4 1.6 1.7v2.6l-1.6 1.7 2 3.4 2.3-.6 1.6.9.6 2.3h4l.6-2.3 1.6-.9 2.3.6 2-3.4-1.6-1.7v-2.6l1.6-1.7-2-3.4-2.3.6-1.6-.9L14 3z"/></svg>
-      <span>设置</span>
-    </button>
+    <button id="history-open"><span class="header-icon" aria-hidden="true">◷</span><span data-i18n="history">看历史</span></button>
+    <div class="settings-entry">
+      <button id="settings-open" type="button" aria-haspopup="dialog" aria-controls="settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m10 3-.6 2.3-1.6.9-2.3-.6-2 3.4 1.6 1.7v2.6l-1.6 1.7 2 3.4 2.3-.6 1.6.9.6 2.3h4l.6-2.3 1.6-.9 2.3.6 2-3.4-1.6-1.7v-2.6l1.6-1.7-2-3.4-2.3.6-1.6-.9L14 3z"/></svg>
+        <span data-i18n="settings">设置</span>
+      </button>
+      <button id="language-tip" type="button" aria-haspopup="dialog" aria-controls="settings" hidden>
+        <span lang="zh-CN">切换语言</span><span aria-hidden="true">·</span><span lang="en">Language</span>
+      </button>
+    </div>
   </div>
   <div class="pitcher-panel">
     <div class="pitcher-settings">
       <dl class="pour-readouts">
-        <div><dt>壶高</dt><dd id="pitcher-height-value">0%</dd></div>
-        <div><dt>流量</dt><dd id="pitcher-flow-value">70%</dd></div>
+        <div><dt data-i18n="height">壶高</dt><dd id="pitcher-height-value">0%</dd></div>
+        <div><dt data-i18n="flow">流量</dt><dd id="pitcher-flow-value">70%</dd></div>
       </dl>
-      <button id="mode-switch" type="button" role="switch" aria-checked="false">进阶模式<span aria-hidden="true"></span></button>
+      <button id="mode-switch" type="button" role="switch" aria-checked="false"><span class="mode-label" data-i18n="advanced">进阶模式</span><span class="mode-indicator" aria-hidden="true"></span></button>
     </div>
-    <div id="pitcher-height" role="slider" tabindex="0" aria-label="默认壶高，上下拖动奶壶调节" aria-orientation="vertical" title="上下拖动奶壶调节底高" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><svg class="pitcher-preview" viewBox="0 -32 84 128" aria-hidden="true" focusable="false">
+    <div id="pitcher-height" role="slider" tabindex="0" aria-label="默认壶高，上下拖动奶壶调节" data-i18n-aria-label="pitcherLabel" aria-orientation="vertical" title="上下拖动奶壶调节底高" data-i18n-title="pitcherHint" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><svg class="pitcher-preview" viewBox="0 -32 84 128" aria-hidden="true" focusable="false">
 <defs><linearGradient id="steel"><stop stop-color="#748086"/><stop offset=".22" stop-color="#e5e6df"/><stop offset=".44" stop-color="#9da9ab"/><stop offset=".76" stop-color="#ced5d3"/><stop offset="1" stop-color="#667176"/></linearGradient></defs>
 <rect class="pitcher-height-track" x="42" y="3" width="7" height="75" rx="3.5"/>
 <rect class="pitcher-height-fill" x="42" y="7" width="7" height="71" rx="3.5"/>
@@ -32,7 +37,7 @@
   </div>
 </header><div class="table">
   <div class="vessel">
-    <div class="rim"><canvas id="cup" width="270" height="270" aria-label="互动咖啡杯面，按住注奶，拖动拉花"></canvas><img id="cup-film" hidden alt="杯内回放"></div>
+    <div class="rim"><canvas id="cup" width="270" height="270" aria-label="互动咖啡杯面，按住注奶，拖动拉花" data-i18n-aria-label="cupLabel"></canvas><img id="cup-film" hidden alt="杯内回放" data-i18n-alt="replayImage"></div>
     <div class="guide-dot" aria-hidden="true"></div>
     <div class="guide-line" aria-hidden="true">←</div>
     <section class="guide" id="guide" aria-labelledby="guide-title" hidden>
@@ -40,19 +45,19 @@
         <h2 id="guide-title"></h2>
         <p id="guide-copy"></p>
       </div>
-      <button type="button" id="guide-skip">跳过</button>
+      <button type="button" id="guide-skip" data-i18n="skip">跳过</button>
       <div class="guide-actions" id="guide-actions" hidden>
-        <button type="button" id="guide-finish">自由练习</button>
-        <button type="button" id="guide-demo">看大白心示范</button>
+        <button type="button" id="guide-finish" data-i18n="freePractice">自由练习</button>
+        <button type="button" id="guide-demo" data-i18n="heartDemo">看大白心示范</button>
       </div>
     </section>
     <div class="handle"><button id="heading" aria-label="壶嘴朝向：向左">←</button></div>
   </div>
   <div class="dock left">
-    <button id="finish-button" type="button" aria-label="收缸，按住抬壶并收细奶流" aria-pressed="false">收缸</button>
-    <div id="pour-pad" role="group" tabindex="0" aria-label="注奶摇杆，上推抬壶，右推减流量，松手回正" hidden>
-      <span class="stick-hint stick-hint-up" aria-hidden="true">抬壶</span>
-      <span class="stick-hint stick-hint-right" aria-hidden="true">减流量</span>
+    <button id="finish-button" type="button" aria-label="收缸，按住抬壶并收细奶流" data-i18n-aria-label="finishLabel" aria-pressed="false" data-i18n="finish">收缸</button>
+    <div id="pour-pad" role="group" tabindex="0" aria-label="注奶摇杆，上推抬壶，右推减流量，松手回正" data-i18n-aria-label="stickLabel" hidden>
+      <span class="stick-hint stick-hint-up" aria-hidden="true" data-i18n="lift">抬壶</span>
+      <span class="stick-hint stick-hint-right" aria-hidden="true" data-i18n="lessFlow">减流量</span>
       <span class="stick-thumb" aria-hidden="true"></span>
     </div>
   </div>
@@ -60,32 +65,43 @@
     <div class="adjust">
       <button id="flow-button" aria-expanded="false" aria-controls="flow-pop">
         <svg class="control-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.75c-1.6 2.4-4.5 5.15-4.5 7.5a4.5 4.5 0 0 0 9 0C12.5 6.9 9.6 4.15 8 1.75Z"/></svg>
-        <span>流量</span>
+        <span data-i18n="flow">流量</span>
       </button>
-      <div class="popover" id="flow-pop" hidden><input id="milk-rate" type="range" min="0" max="100" value="70" aria-label="奶流量"></div>
+      <div class="popover" id="flow-pop" hidden><input id="milk-rate" type="range" min="0" max="100" value="70" aria-label="奶流量" data-i18n-aria-label="milkRate"></div>
     </div>
     <button id="speed">
       <svg class="control-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8.5 1.5 4 8h4l-1 6.5L12 7H8.5l1.25-5.5Z"/></svg>
-      <span>前冲</span><strong id="speed-value">中</strong>
+      <span data-i18n="speed">前冲</span><strong id="speed-value">中</strong>
     </button>
   </div>
 </div>
-<footer><button id="reset">↺ 新一杯</button><button id="cup-size" type="button" aria-haspopup="dialog" aria-controls="cup-sizes" title="选择杯型"><span id="volume">20 / 180 mL</span></button><button id="save">保存 ↓</button><button id="replay-open" disabled>▷ 回放</button></footer>
+<footer><button id="reset" data-i18n="newCup">↺ 新一杯</button><button id="cup-size" type="button" aria-haspopup="dialog" aria-controls="cup-sizes" title="选择杯型" data-i18n-title="cupSize"><span id="volume">20 / 180 mL</span></button><button id="save" data-i18n="save">保存 ↓</button><button id="replay-open" disabled>▷ 回放</button></footer>
 <dialog id="settings" aria-labelledby="settings-title">
-  <div class="sheet-head"><h2 id="settings-title" tabindex="-1" autofocus>设置</h2><button id="settings-close" type="button" class="sheet-close" aria-label="关闭设置"></button></div>
-  <div class="setting-readout"><label for="finish-duration">收缸用时</label><output id="finish-duration-value" for="finish-duration">0.30 秒</output></div>
+  <div class="sheet-head"><h2 id="settings-title" tabindex="-1" autofocus data-i18n="settings">设置</h2><button id="settings-close" type="button" class="sheet-close" aria-label="关闭设置" data-i18n-aria-label="closeSettings"></button></div>
+  <div class="language-setting">
+    <label for="language" data-i18n="language">界面语言</label>
+    <select id="language">
+      <option value="zh-CN" lang="zh-CN">简体中文</option>
+      <option value="en" lang="en">English</option>
+    </select>
+  </div>
+  <div class="setting-readout"><label for="finish-duration" data-i18n="finishDuration">收缸用时</label><output id="finish-duration-value" for="finish-duration">0.30 秒</output></div>
   <input id="finish-duration" type="range" min="150" max="800" step="50" value="300" aria-describedby="finish-duration-help">
-  <div class="setting-range-labels" aria-hidden="true"><span>更快</span><span>更慢</span></div>
-  <p id="finish-duration-help">新手模式按住「收缸」后，抬高壶嘴和收细奶流所需的时间。</p>
+  <div class="setting-range-labels" aria-hidden="true"><span data-i18n="faster">更快</span><span data-i18n="slower">更慢</span></div>
+  <p id="finish-duration-help" data-i18n="durationHelp">新手模式按住「收缸」后，抬高壶嘴和收细奶流所需的时间。</p>
+  <div class="setting-readout"><label for="nozzle-width" data-i18n="nozzleWidth">壶嘴宽度</label><output id="nozzle-width-value" for="nozzle-width">100%</output></div>
+  <input id="nozzle-width" type="range" min="30" max="130" step="5" value="100" aria-describedby="nozzle-width-help">
+  <div class="setting-range-labels" aria-hidden="true"><span data-i18n="narrower">更细</span><span data-i18n="wider">更宽</span></div>
+  <p id="nozzle-width-help" data-i18n="nozzleHelp">调整奶流落点的宽度。100% 为标准壶嘴。</p>
 </dialog>
 <dialog id="cup-sizes" aria-labelledby="cup-sizes-title">
-  <div class="sheet-head"><h2 id="cup-sizes-title" tabindex="-1" autofocus>选择杯型</h2><button id="cup-sizes-close" class="sheet-close" aria-label="关闭杯型选择"></button></div>
-  <p class="cup-size-note">切换杯型会开始新一杯，当前练习会存入历史。</p>
-  <button type="button" data-capacity="180" aria-pressed="true"><span>标准杯</span><strong>180 mL</strong></button>
-  <button type="button" data-capacity="300" aria-pressed="false"><span>大杯</span><strong>300 mL</strong></button>
+  <div class="sheet-head"><h2 id="cup-sizes-title" tabindex="-1" autofocus data-i18n="cupSize">选择杯型</h2><button id="cup-sizes-close" class="sheet-close" aria-label="关闭杯型选择" data-i18n-aria-label="closeCupSizes"></button></div>
+  <p class="cup-size-note" data-i18n="cupSizeNote">切换杯型会开始新一杯，当前练习会存入历史。</p>
+  <button type="button" data-capacity="180" aria-pressed="true"><span data-i18n="standardCup">标准杯</span><strong>180 mL</strong></button>
+  <button type="button" data-capacity="300" aria-pressed="false"><span data-i18n="largeCup">大杯</span><strong>300 mL</strong></button>
 </dialog>
-<dialog id="lessons" aria-labelledby="lessons-title"><div class="sheet-head"><h2 id="lessons-title" tabindex="-1" autofocus>拉花示范</h2><button id="lessons-close" class="sheet-close" aria-label="关闭示范列表"></button></div><button id="guide-open">新手引导</button><button id="heart-lesson" data-lesson="heart">▷　大白心 · 入门</button><button data-lesson="layered">▷　千层心 · 进阶</button><button data-lesson="tulip">▷　三层郁金香 · 进阶</button></dialog>
-<dialog id="history" aria-labelledby="history-title"><div class="sheet-head"><h2 id="history-title" tabindex="-1" autofocus>拉花历史</h2><button id="history-close" class="sheet-close" aria-label="关闭历史"></button></div><div id="history-list"></div></dialog>
-<dialog id="viewer" aria-labelledby="viewer-title"><div class="sheet-head"><h2 id="viewer-title" tabindex="-1" autofocus>本杯回放</h2><button id="viewer-close" class="sheet-close" aria-label="关闭"></button></div><img id="viewer-img" alt="拉花杯面"><button id="history-play">▷ 在杯中回放</button></dialog>
+<dialog id="lessons" aria-labelledby="lessons-title"><div class="sheet-head"><h2 id="lessons-title" tabindex="-1" autofocus data-i18n="lessons">拉花示范</h2><button id="lessons-close" class="sheet-close" aria-label="关闭示范列表" data-i18n-aria-label="closeLessons"></button></div><button id="guide-open" data-i18n="guide">新手引导</button><button id="heart-lesson" data-lesson="heart" data-i18n="lessonHeart">▷　大白心 · 入门</button><button data-lesson="layered" data-i18n="lessonLayered">▷　千层心 · 进阶</button><button data-lesson="tulip" data-i18n="lessonTulip">▷　三层郁金香 · 进阶</button></dialog>
+<dialog id="history" aria-labelledby="history-title"><div class="sheet-head"><h2 id="history-title" tabindex="-1" autofocus data-i18n="historyTitle">拉花历史</h2><button id="history-close" class="sheet-close" aria-label="关闭历史" data-i18n-aria-label="closeHistory"></button></div><div id="history-list"></div></dialog>
+<dialog id="viewer" aria-labelledby="viewer-title"><div class="sheet-head"><h2 id="viewer-title" tabindex="-1" autofocus data-i18n="viewerTitle">本杯回放</h2><button id="viewer-close" class="sheet-close" aria-label="关闭" data-i18n-aria-label="close"></button></div><img id="viewer-img" alt="拉花杯面" data-i18n-alt="historyCover"><button id="history-play" data-i18n="historyPlay">▷ 在杯中回放</button></dialog>
 <p id="archive-error" role="alert" hidden></p>
-<dialog id="card" aria-labelledby="card-caption"><img id="photo" alt="我的咖啡拉花"><p id="card-caption" tabindex="-1" autofocus>长按图片即可保存</p><button id="close">返回练习</button></dialog></main><script src="fluid.js?v=fast-foam-core"></script><script src="gpu.js?v=fast-foam-core"></script><script src="dialogs.js?v=soft-dialogs"></script><script src="history.js?v=feature-events"></script><script src="studio.js?v=feature-events"></script></html>
+<dialog id="card" aria-labelledby="card-caption"><img id="photo" alt="我的咖啡拉花" data-i18n-alt="artwork"><p id="card-caption" tabindex="-1" autofocus data-i18n="saveHelp">长按图片即可保存</p><button id="close" data-i18n="returnPractice">返回练习</button></dialog></main><script src="fluid.js?v=nozzle-width"></script><script src="gpu.js?v=nozzle-width"></script><script src="dialogs.js?v=soft-dialogs"></script><script src="i18n.js?v=bilingual"></script><script src="history.js?v=bilingual"></script><script src="studio.js?v=language-tip"></script></html>

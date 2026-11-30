@@ -91,33 +91,33 @@ class CupHistory{
     await this.retainRecent(await this.db(),record);
   }
   async openHistory(){
-    showDialog(this.history);this.list.textContent='读取中…';
+    showDialog(this.history);this.list.textContent=translate('loading');
     try{
       const db=await this.db();
       await this.retainRecent(db);
       const rows=await this.request(db.transaction('previews').objectStore('previews').index('startedAt').getAll());
       this.list.replaceChildren();
-      if(!rows.length)this.list.textContent='还没有历史作品。倒奶后点「新一杯」即可保存。';
+      if(!rows.length)this.list.textContent=translate('emptyHistory');
       for(const row of rows.reverse()){
         const item=document.createElement('button'),img=document.createElement('img'),date=document.createElement('span');
-        img.src=row.cover;img.alt='拉花成品';
-        const time=new Date(row.startedAt).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+        img.src=row.cover;img.alt=translate('historyPreview');
+        const time=new Date(row.startedAt).toLocaleString(currentLocale,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
         date.textContent=(row.cupCapacity??180)+' mL · '+time;
         item.append(img,date);this.list.append(item);
         item.onclick=async()=>{
           try{
             const record=await this.request(db.transaction('cups').objectStore('cups').get(row.id));
             if(this.history.classList.contains('is-visible') && !this.viewer.open)this.showDetail(record);
-          }catch{this.list.textContent='作品读取失败，请重新打开历史。'}
+          }catch{this.list.textContent=translate('historyItemError')}
         };
       }
-    }catch{this.list.textContent='无法读取本机历史，请检查浏览器存储权限。'}
+    }catch{this.list.textContent=translate('historyError')}
   }
   request(req){return new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
   replay(pose){this.startPlayback(this.current(pose),'current')}
   showDetail(record){
     this.selected=record;
-    document.getElementById('viewer-title').textContent='历史作品';
+    document.getElementById('viewer-title').textContent=translate('historyArtwork');
     document.getElementById('viewer-img').src=record.cover;
     showDialog(this.viewer);
   }
@@ -131,18 +131,21 @@ class CupHistory{
     for(const node of document.querySelectorAll('main > header,.table,footer button:not(#replay-open)'))node.inert=true;
     this.wasDisabled=this.replayButton.disabled;
     this.replayButton.disabled=false;
-    this.replayButton.textContent='■ 停止';
+    this.displayReplayLabel();
     this.image.hidden=false;
     this.replayButton.focus();this.playFrom(0);
   }
   stop(){
     if(!this.active)return;
     this.pause();this.active=null;this.previousImage=this.previousPose=null;
-    this.replayButton.textContent='▷ 回放';
+    this.displayReplayLabel();
     this.replayButton.disabled=this.wasDisabled;
     this.image.hidden=true;this.image.removeAttribute('src');
     for(const node of document.querySelectorAll('main > header,.table,footer button:not(#replay-open)'))node.inert=false;
     this.onPlayback(false);
+  }
+  displayReplayLabel(){
+    this.replayButton.textContent=translate(this.active?'stop':'replay');
   }
   pause(){
     cancelAnimationFrame(this.frame);this.running=false;

@@ -29,7 +29,7 @@ class GPUCup {
         float reach=r*sqrt(peak),lo=max(-reach,-along),hi=min(reach,span-along);
         return hi>lo ? (hi-lo)/span*(peak-(hi*hi+hi*lo+lo*lo)/(3.*r2)) : 0.;
       }
-      uniform float rate,height,finish,surfaceShare,deepShare,sliding,sweepMix,fastCore;
+      uniform float rate,height,finish,surfaceShare,deepShare,sliding,sweepMix,fastCore,nozzleScale;
       uniform sampler2D field;
       void main(){
         vec2 flowUV=vec2(uv.x,1.-uv.y);
@@ -41,7 +41,7 @@ class GPUCup {
         vec2 sz=vec2(textureSize(state,0)),px=1./sz;
         float radius=(.003+(.015+.037*broad*broad)*sqrt(rate))*broad*broad+(.00135+.0009*rate)*height;
         radius*=1.-.2*sliding;
-        float depositRadius=length(vec2(radius*(1.-.32*fastCore),.65*px.x));
+        float depositRadius=length(vec2(radius*(1.-.32*fastCore)*nozzleScale,.65*px.x));
         float suspendedRadius=length(vec2(2.4*radius,.009*height));
         float toneRadius=max(3.3*radius,suspendedRadius);
         vec2 trace=uv-drift;
@@ -92,7 +92,7 @@ class GPUCup {
         c*=exp(-.6*rate*sliding*max(0.,rimDose-dose));
         c*=exp(-.22*rate*sweepMix*dose);
         float opticalDepth=dose*(.34+.60*rate)*(1.+3.*fastCore);
-        float thick=(moving ? 1.-exp(-opticalDepth) : opticalDepth)*(1.-.25*sweepMix*(1.-fastCore));
+        float thick=(moving ? 1.-exp(-opticalDepth/nozzleScale) : opticalDepth)*(1.-.25*sweepMix*(1.-fastCore));
         float fine=dose*(.24+.38*rate);
         float suspended=texture(state,trace).g;
         suspended+=(1.-suspended)*rate*deepShare*(.52-.45*height)*bubbleDose;
@@ -112,7 +112,7 @@ class GPUCup {
       color=vec4(mix(espresso,vec3(.995,.967,.89),smoothstep(.008,0.82,foam))+(grain-.5)*.013,1);
     }`);
     this.bulkLocation=gl.getUniformLocation(this.display,'bulk');
-    this.uniforms=Object.fromEntries(['path[0]','segments','field','rate','height','finish','surfaceShare','deepShare','sliding','sweepMix','fastCore'].map(k=>[k,gl.getUniformLocation(this.update,k)]));
+    this.uniforms=Object.fromEntries(['path[0]','segments','field','rate','height','finish','surfaceShare','deepShare','sliding','sweepMix','fastCore','nozzleScale'].map(k=>[k,gl.getUniformLocation(this.update,k)]));
     this.targets=[0,1].map(()=>{
       const tex=gl.createTexture(),fb=gl.createFramebuffer();
       gl.bindTexture(gl.TEXTURE_2D,tex);
@@ -154,6 +154,7 @@ class GPUCup {
     this.motion.solveVelocity(jet);
     gl.uniform1f(u.sweepMix,this.motion.sweepMix);
     gl.uniform1f(u.fastCore,this.motion.fastCore);
+    gl.uniform1f(u.nozzleScale,this.motion.nozzleScale);
     gl.uniform1f(u.sliding,this.motion.sliding);
     gl.uniform1f(u.deepShare,this.motion.deepShare);
     gl.uniform1f(u.surfaceShare,this.motion.surfaceShare);

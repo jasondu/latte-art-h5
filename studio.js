@@ -18,9 +18,13 @@ try{beginnerMode=localStorage.getItem(modeKey)!=='advanced'}catch{}
 let finishStarted=null,finishProgress=0,finishPointer=null;
 const finishDurationKey='latte-studio-finish-duration';
 const finishDurationInput=el('finish-duration');
+const nozzleWidthKey='latte-studio-nozzle-width';
+const nozzleWidthInput=el('nozzle-width');
 try{
   const saved=localStorage.getItem(finishDurationKey);
   if(saved!==null && Number.isFinite(Number(saved)))finishDurationInput.value=saved;
+  const savedWidth=localStorage.getItem(nozzleWidthKey);
+  if(savedWidth!==null && Number.isFinite(Number(savedWidth)))nozzleWidthInput.value=savedWidth;
 }catch{}
 let finishDuration=finishDurationInput.valueAsNumber;
 let pending=[],strokeTime=0;
@@ -45,10 +49,10 @@ function displayVolume(value,size){
   el('volume').textContent=Math.round(value)+' / '+size+' mL';
 }
 const forwardSpeedPresets=[
-  {label:'慢',factor:.48},
-  {label:'中',factor:1.25},
-  {label:'快',factor:2.16},
-  {label:'极快',factor:3.25}
+  {label:'slow',factor:.48},
+  {label:'medium',factor:1.25},
+  {label:'fast',factor:2.16},
+  {label:'veryFast',factor:3.25}
 ];
 let speedIndex=1,heading=180;
 const headingControl=el('heading');
@@ -58,7 +62,7 @@ function admit(jet,dt){
   const firstPour=!demoSession && volume===cupProfiles[capacity].espresso && added>0;
   volume+=added;
   if(firstPour)trackFeature('pour_started',{mode:beginnerMode?'beginner':'advanced',cup_ml:capacity});
-  return {...jet,forwardSpeed:forwardSpeedPresets[playing ? 1 : speedIndex].factor,heading:heading*Math.PI/180,rate:added/(maxRate*dt)};
+  return {...jet,nozzleWidth:nozzleWidthInput.valueAsNumber/100,forwardSpeed:forwardSpeedPresets[playing ? 1 : speedIndex].factor,heading:heading*Math.PI/180,rate:added/(maxRate*dt)};
 }
 const layer=document.createElement('canvas');layer.width=layer.height=cup.width;
 const layerCtx=layer.getContext('2d');
@@ -185,7 +189,7 @@ async function replaceCup(lesson,nextCapacity=capacity){
     }
     el('archive-error').hidden=true;
   }catch{
-    el('archive-error').textContent='历史保存失败，当前作品已保留。请检查浏览器存储空间后重试。';
+    el('archive-error').textContent=translate('archiveError');
     el('archive-error').hidden=false;
   }finally{archiving=false}
 }
@@ -193,7 +197,7 @@ function controls(){
   studio.classList.toggle('controls-playing',playing||Boolean(recordings.active));
   displayControlMode(beginnerMode);
   modeSwitch.disabled=playing||pointer!==null;
-  settingsOpen.disabled=pointer!==null;
+  settingsOpen.disabled=languageTip.disabled=pointer!==null;
   pitcherHeight.setAttribute('aria-disabled',playing);
   headingControl.disabled=playing;
   if(playing)displayLessonControls(lastJet);
@@ -206,7 +210,7 @@ function controls(){
     if(!demoSession && !recordings.active)recordings.settings(pose());
   }
   el('demo-icon').textContent=playing?'■':'▷';
-  el('demo-label').textContent=playing?'停止示范':'看示范';
+  el('demo-label').textContent=playing?translate('stopDemo'):translate('demos');
 }
 function reset(){
   cancelAnimationFrame(frame);frame=0;pointer=null;pending=[];target=lastJet=null;
@@ -337,6 +341,10 @@ cup.onpointerup=cup.onpointercancel=cup.onlostpointercapture=release;
 const pourPad=el('pour-pad'),flowInput=el('milk-rate');
 const finishButton=el('finish-button'),modeSwitch=el('mode-switch');
 const settingsOpen=el('settings-open'),settings=el('settings');
+const languageTip=el('language-tip'),languageTipKey='latte-studio-language-tip-seen';
+let showLanguageTip=true;
+try{showLanguageTip=!localStorage.getItem(languageTipKey) && !localStorage.getItem(localeKey)}catch{}
+languageTip.hidden=!showLanguageTip;
 const stickRadius=parseFloat(getComputedStyle(pourPad).getPropertyValue('--stick-travel'));
 let padGesture=null;
 let stickX=0,stickY=0;
@@ -360,13 +368,29 @@ function displayFinish(pressed){
   finishButton.setAttribute('aria-pressed',pressed);
 }
 function showFinishDuration(){
-  const label=(finishDuration/1000).toFixed(2)+' 秒';
+  const label=translate('seconds',{value:(finishDuration/1000).toFixed(2)});
   el('finish-duration-value').textContent=label;
   finishDurationInput.setAttribute('aria-valuetext',label);
 }
 showFinishDuration();
-settingsOpen.onclick=()=>{
-  if(pointer===null && finishStarted===null)showDialog(settings);
+function showNozzleWidth(){
+  const label=nozzleWidthInput.valueAsNumber+'%';
+  el('nozzle-width-value').textContent=label;
+  nozzleWidthInput.setAttribute('aria-valuetext',label);
+}
+showNozzleWidth();
+nozzleWidthInput.oninput=()=>{
+  showNozzleWidth();
+  try{localStorage.setItem(nozzleWidthKey,nozzleWidthInput.value)}catch{}
+};
+settingsOpen.onclick=languageTip.onclick=event=>{
+  if(pointer!==null || finishStarted!==null)return;
+  showDialog(settings);
+  if(event.currentTarget===languageTip)el('language').focus();
+  if(!languageTip.hidden){
+    languageTip.hidden=true;
+    try{localStorage.setItem(languageTipKey,'1')}catch{}
+  }
 };
 el('settings-close').onclick=()=>closeDialog(settings);
 finishDurationInput.oninput=()=>{
@@ -541,14 +565,20 @@ pourPad.onblur=()=>{
 };
 el('speed').onclick=()=>{
   speedIndex=(speedIndex+1)%forwardSpeedPresets.length;recordings.settings(pose());
-  el('speed-value').textContent=forwardSpeedPresets[speedIndex].label;
+  displaySpeed();
 };
+function displaySpeed(){
+  el('speed-value').textContent=translate(forwardSpeedPresets[speedIndex].label);
+}
 headingControl.onclick=()=>{
   heading=(heading+90)%360;recordings.settings(pose());
+  displayHeading();
+};
+function displayHeading(){
   const index=heading/90;
   headingControl.textContent=['→','↓','←','↑'][index];
-  headingControl.setAttribute('aria-label','壶嘴朝向：向'+['右','下','左','上'][index]);
-};
+  headingControl.setAttribute('aria-label',translate('heading',{direction:translate(['right','down','left','up'][index])}));
+}
 function setFlow(value){
   userRate=Math.max(0,Math.min(100,value))/100;
   flowInput.value=Math.round(userRate*100);
@@ -653,24 +683,25 @@ el('replay-open').onclick=()=>{
 const guide=el('guide'),guideTable=cup.closest('.table');
 const guideKey='latte-studio-guide-v1';
 const guideSteps=[
-  ['1 / 3 · 倒奶','按住杯面上标出的圆圈，看到白色奶泡后松手。'],
-  ['2 / 3 · 试摇杆','把左下角摇杆往右上推，看看右上角壶高上升、流量下降，然后松手。'],
-  ['3 / 3 · 收线','一指按住杯面的虚线起点，另一指把摇杆轻推向右上，再沿线划过奶泡。'],
-  ['完成练习','这杯拉花留在杯里。可以继续练习，也可以看大白心怎么拉。']
+  ['guidePourTitle','guidePour'],
+  ['guideStickTitle','guideStick'],
+  ['guideCutTitle','guideCutStick'],
+  ['guideDoneTitle','guideDone']
 ];
 let guideStep=0,guideStroke=null,guideLifted=false,guideReduced=false;
 function showGuide(step){
   guideStep=step;
-  let [title,copy]=guideSteps[step-1];
+  const [titleKey,copyKey]=guideSteps[step-1];
+  let title=translate(titleKey),copy=translate(copyKey);
   if(beginnerMode && step===2){
-    title='2 / 3 · 试收缸';
-    copy='按住左下角「收缸」，等右上角的壶高升起、流量变小，再松手。';
+    title=translate('guideFinishTitle');
+    copy=translate('guideFinish');
   }
-  if(beginnerMode && step===3)copy='一指按住杯面的虚线起点，另一指按住「收缸」，等奶流收细后沿线划过花心。';
+  if(beginnerMode && step===3)copy=translate('guideCutFinish');
   el('guide-title').textContent=title;
   const mouseInstructions=step===3 && matchMedia('(pointer: fine)').matches;
   el('guide-copy').textContent=mouseInstructions
-    ? '拖右上角奶缸调高壶嘴，调低流量，再按住杯面从右往左划过奶泡。'
+    ? translate('guideCutMouse')
     : copy;
   el('guide-skip').hidden=step===4;
   el('guide-actions').hidden=step!==4;
@@ -716,6 +747,22 @@ el('guide-demo').onclick=()=>{
   dismissGuide();
   replaceCup('heart');
 };
+function displayLanguage(){
+  applyTranslations();
+  el('language').value=currentLocale;
+  showFinishDuration();
+  displaySpeed();
+  displayHeading();
+  el('demo-label').textContent=translate(playing?'stopDemo':'demos');
+  el('archive-error').textContent=translate('archiveError');
+  recordings.displayReplayLabel();
+  if(guideStep)showGuide(guideStep);
+}
+el('language').onchange=event=>{
+  setLocale(event.target.value);
+  displayLanguage();
+};
+displayLanguage();
 startCup();
 let seenGuide=false;
 try{seenGuide=localStorage.getItem(guideKey)==='seen'}catch{}

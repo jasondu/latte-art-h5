@@ -143,6 +143,11 @@ class CupFlow {
     const fast=Math.max(0,Math.min(1,(pathLength-.027)/.048));
     const low=Math.max(0,1-height/.35);
     this.fastCore=fast*fast*(3-2*fast)*low*low*(1-rocking);
+    // The stream contacts a narrower patch while moving. The wider coffee
+    // mixing and surface currents still use the original spread footprint.
+    const nearSurface=Math.max(0,1-height/.65);
+    const motionWidth=1-.30*this.sweepContact*nearSurface*nearSurface*(1-.65*rocking);
+    this.nozzleScale=motionWidth*(jet?.nozzleWidth??1);
     // A sweeping jet has a narrower surface footprint and mixes the film at its rim.
     const speedFraction=Math.max(0,Math.min(1,(travel/n-.001)/.011));
     const lateralShare=Math.abs(transverse)/Math.max(travel/n,.0001);
@@ -337,7 +342,7 @@ class CupFlow {
     const lift=tLift*tLift*(3-2*tLift);
     const core=.006*(.45+Math.sqrt(rate)),edge=.028*(.45+Math.sqrt(rate));
     const reach=lift>0 && moving ? 3*edge+.025 : 0;
-    const depositRadius=Math.hypot(radius/s*(1-.32*this.fastCore),.65/s);
+    const depositRadius=Math.hypot(radius/s*(1-.32*this.fastCore)*this.nozzleScale,.65/s);
     const suspendedRadius=Math.hypot(2.4*radius/s,.009*high);
     const toneRadius=Math.max(3.3*radius/s,suspendedRadius);
     const margin=s*Math.max(shearRadius,toneRadius,depositRadius,reach)+1;
@@ -407,7 +412,8 @@ class CupFlow {
           // The moving jet also mixes foam already at its contact point.
           c*=Math.exp(-.22*rate*this.sweepMix*dose);
           const opticalDepth=dose*peak*(1+3*this.fastCore);
-          const thick=moving ? -Math.expm1(-opticalDepth) : opticalDepth;
+          // Preserve the white core when a narrower source crosses a pixel faster.
+          const thick=moving ? -Math.expm1(-opticalDepth/this.nozzleScale) : opticalDepth;
           const fine=dose*Math.min(1,.24+.38*rate+.48*this.carry);
           suspended+=(1-suspended)*rate*this.deepShare*(.52-.45*high)*bubblesDose;
           c+=(1-c)*this.surfaceShare*(fine*high+thick*broad*(1-.25*this.sweepMix*(1-this.fastCore)));

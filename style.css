@@ -136,5 +136,9 @@ main:has([data-guide="2"]) .pour-readouts{outline:1px solid #b39775;outline-offs
 .language-setting{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;text-align:left}
 .language-setting select{min-height:44px;padding:0 10px;border:1px solid #736152;border-radius:10px;background:#342d29;color:#f4ece2;font:inherit}
 .language-setting select:focus-visible{outline:2px solid #ffe4bd;outline-offset:2px}
-:lang(en) .stick-hint-right{text-orientation:mixed;letter-spacing:0}
+:is(:lang(en),:lang(id),:lang(vi)) .stick-hint-right{text-orientation:mixed;letter-spacing:0}
 .guide-actions{flex-wrap:wrap}
+
+#lessons [data-lesson]{white-space:normal;padding-block:8px}
+:is(:lang(id),:lang(vi)) footer button{padding-inline:3px}
+:is(:lang(id),:lang(vi)) #speed{column-gap:4px;padding-inline:6px;font-size:12px}

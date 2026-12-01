@@ -118,7 +118,7 @@ const recordings=new CupHistory(cup,(active,replaySize=180,source)=>{
     if(playing||settle||finishStarted!==null)wake();
   }
 },displayReplayPose);
-let demoSession=false,archiving=false;
+let demoSession=false,demoFinished=false,archiving=false;
 function pose(){
   return [Math.round(height*100),Math.round(stickRate()*100),speedIndex,heading,Math.round(volume),
     stickVisualX,stickVisualY,target ? lastJet?.rate??0 : 0,beginnerMode ? finishProgress : null];
@@ -232,7 +232,7 @@ function controls(){
 }
 function reset(){
   cancelAnimationFrame(frame);frame=0;pointer=null;pending=[];target=lastJet=null;needleActive=false;
-  finishStarted=finishPointer=null;finishProgress=0;
+  finishStarted=finishPointer=null;finishProgress=0;demoFinished=false;
   playing=sample=false;time=debt=settle=count=0;penForce=null;manualHeight=false;height=stickHeight();volume=cupProfiles[capacity].espresso;impact=phase=0;flow.clear();paint();controls();
 }
 function wake(){if(!frame){stamp=performance.now();frame=requestAnimationFrame(loop)}}
@@ -248,7 +248,7 @@ function step(path=null,portion=1,finish=false){
       }));
     }
     time+=tick;
-    if(time>=activeLesson.duration){playing=false;lastJet=null;settle=48;controls()}
+    if(time>=activeLesson.duration){playing=false;demoFinished=true;lastJet=null;settle=48;controls()}
   }else if(target && needleActive){
     needlePath=path;
   }else if(target){
@@ -278,7 +278,7 @@ function loop(now){
   debt=Math.min(debt+(now-stamp)/1000,2*tick);stamp=now;
   if(!playing && !target && !settle){
     debt=0;
-    frame=finishing?requestAnimationFrame(loop):0;
+    schedule(finishing);
     return;
   }
   let changed=false;
@@ -292,7 +292,7 @@ function loop(now){
     debt=0;
   }else while(debt>=tick){step();debt-=tick;changed=true}
   if(changed)paint();
-  frame=(playing||target||settle||finishing)?requestAnimationFrame(loop):0;
+  schedule(playing||target||settle||finishing);
 }
 function point(e){
   const r=cup.getBoundingClientRect();
@@ -452,6 +452,7 @@ function releaseFinish(advanceGuide=false){
   setFinishProgress(0);
   displayFinish(false);
   if(advanceGuide && completed && guideStep===2)showGuide(3);
+  if(!frame && !playing && pointer===null && !settle)maybeOfferResult();
 }
 finishButton.onpointerdown=e=>{
   if(e.button!==0 || !pressFinish())return;
@@ -698,17 +699,123 @@ for(const button of el('lessons').querySelectorAll('[data-lesson]'))button.oncli
   if(guideStep)dismissGuide();
   replaceCup(button.dataset.lesson);
 };
-el('save').onclick=()=>{
-  const out=document.createElement('canvas');out.width=out.height=880;
-  const g=out.getContext('2d');g.fillStyle='#242527';g.fillRect(0,0,880,880);
+const shareUrl='https://latte.wxa.net.cn/?utm_source=share&utm_medium=artwork&utm_campaign=finished_cup';
+const artworkFont='-apple-system,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Noto Sans CJK SC","Microsoft YaHei","WenQuanYi Micro Hei","Droid Sans Fallback",sans-serif';
+let artworkCanvas=null,artworkBlob=null,artworkSource='empty',offeredFor=null,resultPending=false,sharing=false;
+function schedule(next){
+  frame=next?requestAnimationFrame(loop):0;
+  if(!frame)maybeOfferResult();
+}
+function drawCentered(g,text,y,color,weight,size,maxWidth){
+  g.fillStyle=color;
+  let px=size;
+  do{
+    g.font=weight+' '+px+'px '+artworkFont;
+    if(g.measureText(text).width<=maxWidth)break;
+    px-=1;
+  }while(px>16);
+  g.fillText(text,440,y);
+}
+function renderArtwork(){
+  const out=document.createElement('canvas');out.width=880;out.height=1020;
+  const g=out.getContext('2d');
+  g.fillStyle='#242527';g.fillRect(0,0,880,1020);
   g.fillStyle='#e3cec2';g.beginPath();g.roundRect(406,695,68,130,28);g.fill();
   g.beginPath();g.arc(440,418,370,0,2*Math.PI);g.fill();
-  g.beginPath();g.arc(440,418,346,0,2*Math.PI);g.clip();g.drawImage(cup,94,72,692,692);
-  el('photo').src=out.toDataURL();showDialog(el('card'));
-  const source=demoSession?'demo':volume>cupProfiles[capacity].espresso?'practice':'empty';
-  trackFeature('artwork_generated',{source,cup_ml:capacity});
+  g.save();g.beginPath();g.arc(440,418,346,0,2*Math.PI);g.clip();g.drawImage(cup,94,72,692,692);g.restore();
+  g.strokeStyle='#736152';g.lineWidth=2;g.beginPath();g.moveTo(190,860);g.lineTo(690,860);g.stroke();
+  g.textAlign='center';g.textBaseline='middle';
+  drawCentered(g,translate('appTitle'),910,'#f1d2aa','700',42,760);
+  drawCentered(g,'https://latte.wxa.net.cn/',968,'#d6c5b6','500',26,760);
+  return out;
+}
+function artworkKind(){
+  return demoSession?'demo':volume>cupProfiles[capacity].espresso?'practice':'empty';
+}
+function sessionComplete(){
+  if(playing || pointer!==null || finishStarted!==null || recordings.active)return false;
+  if(demoSession)return demoFinished;
+  return volume>=capacity-.5;
+}
+function setCardStatus(key){
+  const status=el('card-status');
+  if(!key){delete status.dataset.i18n;status.textContent='';status.hidden=true;return}
+  status.dataset.i18n=key;status.textContent=translate(key);status.hidden=false;
+}
+function publishArtwork(){
+  artworkCanvas=renderArtwork();
+  // Encode before the share tap so navigator.share still sees the user gesture.
+  artworkBlob=new Promise(resolve=>artworkCanvas.toBlob(resolve,'image/png'));
+  el('photo').src=artworkCanvas.toDataURL('image/png');
+}
+function openArtwork(completed=sessionComplete()){
+  const card=el('card'),title=el('card-title');
+  artworkSource=artworkKind();
+  publishArtwork();
+  title.dataset.i18n=completed?'resultTitle':'artworkReady';
+  title.textContent=translate(title.dataset.i18n);
+  setCardStatus('');
+  if(card.open)return;
+  showDialog(card);
+  trackFeature('artwork_generated',{source:artworkSource,cup_ml:capacity});
+}
+function maybeOfferResult(){
+  if(guideStep || recordings.active || pointer!==null || playing || finishStarted!==null || target || settle)return;
+  if(!sessionComplete())return;
+  const token=(demoSession?'demo:':'full:')+(recordings.id||'');
+  if(offeredFor===token)return;
+  if(el('card').open){offeredFor=token;resultPending=false;openArtwork(true);return}
+  if(document.querySelector('dialog[open]')){resultPending=token;return}
+  offeredFor=token;resultPending=false;
+  openArtwork(true);
+}
+function downloadArtwork(blob){
+  const link=document.createElement('a'),objectUrl=URL.createObjectURL(blob);
+  link.href=objectUrl;link.download='latte-art.png';
+  el('card').append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(objectUrl),1500);
+  setCardStatus('imageSaved');
+  trackFeature('artwork_saved',{source:artworkSource,cup_ml:capacity});
+}
+async function shareOrSave(){
+  const blob=await artworkBlob;
+  if(!blob)return;
+  const file=new File([blob],'latte-art.png',{type:'image/png'});
+  const title=translate('appTitle'),text=translate('shareText');
+  // Prefer a file plus the UTM url. Some browsers reject that pair and only accept the file,
+  // so the same url is repeated in the text. WeChat often has no file share; the image stays
+  // on screen so a long-press can still save it.
+  const payloads=[
+    {files:[file],title,text,url:shareUrl},
+    {files:[file],title,text:text+'\n'+shareUrl}
+  ];
+  if(navigator.share){
+    for(const data of payloads){
+      if(navigator.canShare){
+        try{if(!navigator.canShare(data))continue}catch{continue}
+      }
+      try{
+        await navigator.share(data);
+        trackFeature('artwork_shared',{source:artworkSource,cup_ml:capacity});
+        setCardStatus('shareDone');
+        return;
+      }catch(error){
+        if(error?.name==='AbortError')return;
+      }
+    }
+  }
+  downloadArtwork(blob);
+}
+el('save').onclick=()=>openArtwork();
+el('share-art').onclick=async()=>{
+  if(sharing||!artworkCanvas)return;
+  sharing=true;el('share-art').disabled=true;
+  try{await shareOrSave()}finally{sharing=false;el('share-art').disabled=false}
 };
-el('close').onclick=()=>closeDialog(el('card'));
+el('card-close').onclick=el('card-back').onclick=()=>closeDialog(el('card'));
+for(const dialog of document.querySelectorAll('dialog')){
+  dialog.addEventListener('close',()=>{if(resultPending)maybeOfferResult()});
+}
 el('replay-open').onclick=()=>{
   if(recordings.active){recordings.stop();return}
   if(!archiving && pointer===null && !demoSession && volume>cupProfiles[capacity].espresso)recordings.replay(pose());
@@ -790,6 +897,7 @@ function displayLanguage(){
   el('demo-label').textContent=translate(playing?'stopDemo':'demos');
   el('archive-error').textContent=translate('archiveError');
   recordings.displayReplayLabel();
+  if(el('card').open && artworkCanvas)publishArtwork();
   if(guideStep)showGuide(guideStep);
 }
 el('language').onchange=event=>{

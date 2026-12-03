@@ -34,7 +34,7 @@ const translations={
   heartDemo: ["看大白心示范", "Watch heart demo", "看大白心示範", "Lihat demo hati", "Xem mẫu trái tim", "ดูสาธิตลายหัวใจ"],
   finish: ["收缸", "Finish", "收缸", "Akhiri", "Kết thúc", "จบการเท"],
   newCup: ["再来一杯", "New cup", "再來一杯", "Baru", "Cốc mới", "ถ้วยใหม่"],
-  save: ["保存 ↓", "Save ↓", "儲存 ↓", "Simpan ↓", "Lưu ↓", "บันทึก ↓"],
+  save: ["保存", "Save", "儲存", "Simpan", "Lưu", "บันทึก"],
   finishDuration: ["收缸用时", "Finish duration", "收缸時間", "Durasi akhir", "Thời gian kết thúc", "เวลาจบการเท"],
   faster: ["更快", "Faster", "更快", "Lebih cepat", "Nhanh hơn", "เร็วขึ้น"],
   slower: ["更慢", "Slower", "更慢", "Lebih lambat", "Chậm hơn", "ช้าลง"],

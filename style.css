@@ -8,8 +8,6 @@ header{padding:0 5px 6px}
 .header-actions button{display:flex;align-items:center;gap:8px}
 .header-actions #reset{border-color:#f0d5af;background:#f1d2aa;color:#38271d;font-weight:700}
 .header-actions #reset:active{background:#e4bc90}
-.header-actions #save{border-color:#e7c7a0;background:#3a322c;color:#f6e2c4;font-weight:700}
-.header-actions #save:active{background:#4c3f36}
 .header-icon{display:inline-grid;place-items:center;width:16px;font-size:16px;line-height:1}
 button{font:inherit;color:inherit;min-height:44px;border:1px solid #625b54;background:#28292b;border-radius:24px;padding:0 12px;cursor:pointer;white-space:nowrap}
 button:focus-visible,input:focus-visible,#pour-pad:focus-visible,#pitcher-height:focus-visible{outline:2px solid #ffe4bd;outline-offset:2px}
@@ -85,6 +83,8 @@ button:focus-visible,input:focus-visible,#pour-pad:focus-visible,#pitcher-height
 .popover input{display:block;writing-mode:vertical-lr;direction:rtl;appearance:auto;accent-color:#eccfa9;width:40px;height:112px;margin:0;touch-action:none}
 footer{border-top:1px solid #4b4641;margin:6px 2px 0;padding-top:4px;color:#d6c5b6;font-size:13px;font-variant-numeric:tabular-nums}
 footer button{border:none;background:none;color:inherit;padding:0 6px}
+footer #save{border:1px solid #f0d5af;background:#f1d2aa;color:#38271d;font-size:15px;font-weight:700;padding:0 16px}
+footer #save:active{background:#e4bc90}
 #cup-size{color:#ebcba7}
 #cup-size::after{content:"";display:inline-block;width:5px;height:5px;margin:0 0 3px 6px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(45deg)}
 dialog{background:#292a2b;color:white;text-align:center;border:1px solid #736152;border-radius:18px;width:min(90vw,400px);box-shadow:0 18px 56px #0006;opacity:0;transform:translateY(8px) scale(.985);transition:opacity 160ms ease-in,transform 160ms ease-in}
@@ -161,7 +161,7 @@ main:has([data-guide="2"]) .pour-readouts{outline:1px solid #b39775;outline-offs
 .guide-actions{flex-wrap:wrap}
 
 #lessons [data-lesson]{white-space:normal;padding-block:8px}
-:is(:lang(id),:lang(vi),:lang(th)) footer button{padding-inline:3px}
+:is(:lang(id),:lang(vi),:lang(th)) footer button:not(#save){padding-inline:3px}
 :is(:lang(id),:lang(vi),:lang(th)) #speed{column-gap:4px;padding-inline:6px;font-size:12px}
 
 :lang(th) body{font-family:system-ui,sans-serif}

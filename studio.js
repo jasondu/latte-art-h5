@@ -699,7 +699,10 @@ for(const button of el('lessons').querySelectorAll('[data-lesson]'))button.oncli
   if(guideStep)dismissGuide();
   replaceCup(button.dataset.lesson);
 };
+// Web Share and Copy link keep the artwork campaign. Facebook's sharer only
+// receives a page URL (it cannot attach the local PNG) and uses its own source.
 const shareUrl='https://latte.wxa.net.cn/?utm_source=share&utm_medium=artwork&utm_campaign=finished_cup';
+const facebookShareUrl='https://latte.wxa.net.cn/?utm_source=facebook&utm_medium=share&utm_campaign=finished_cup';
 const artworkFont='-apple-system,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Noto Sans CJK SC","Microsoft YaHei","WenQuanYi Micro Hei","Droid Sans Fallback",sans-serif';
 let artworkCanvas=null,artworkBlob=null,artworkSource='empty',offeredFor=null,resultPending=false,sharing=false;
 function schedule(next){
@@ -804,7 +807,48 @@ async function shareOrSave(){
       }
     }
   }
+  // Facebook and Instagram webviews often reject both the file share and the
+  // download. Don't report a save that never happened; the link actions remain.
+  if(facebookInAppBrowser()){setCardStatus('shareUseFallback');return}
   downloadArtwork(blob);
+}
+function facebookInAppBrowser(){
+  return /FBAN|FBAV|FB_IAB|FBIOS|Instagram/i.test(navigator.userAgent||'');
+}
+function copyText(text){
+  const field=document.createElement('textarea');
+  field.value=text;
+  field.readOnly=true;
+  field.style.cssText='position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;outline:none;box-shadow:none;background:transparent;font-size:16px';
+  document.body.append(field);
+  field.focus();
+  field.select();
+  try{field.setSelectionRange(0,text.length)}catch{}
+  let ok=false;
+  try{ok=document.execCommand('copy')}catch{ok=false}
+  field.remove();
+  return ok;
+}
+function markLinkCopied(){
+  setCardStatus('linkCopied');
+  trackFeature('artwork_link_copied',{source:artworkSource,cup_ml:capacity});
+}
+function openFacebookShare(){
+  const href='https://www.facebook.com/sharer/sharer.php?u='+encodeURIComponent(facebookShareUrl);
+  let popup=null;
+  try{popup=window.open(href,'_blank')}catch{popup=null}
+  if(popup){
+    try{popup.opener=null}catch{}
+  }else{
+    const link=document.createElement('a');
+    link.href=href;
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+    el('card').append(link);
+    link.click();
+    link.remove();
+  }
+  trackFeature('artwork_facebook_share',{source:artworkSource,cup_ml:capacity});
 }
 el('save').onclick=()=>openArtwork();
 el('share-art').onclick=async()=>{
@@ -812,6 +856,18 @@ el('share-art').onclick=async()=>{
   sharing=true;el('share-art').disabled=true;
   try{await shareOrSave()}finally{sharing=false;el('share-art').disabled=false}
 };
+el('copy-link').onclick=async()=>{
+  const legacy=copyText(shareUrl);
+  try{
+    if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(shareUrl);
+    else if(!legacy)throw new Error('copy failed');
+    markLinkCopied();
+  }catch{
+    if(legacy)markLinkCopied();
+    else setCardStatus('linkCopyFailed');
+  }
+};
+el('share-facebook').onclick=()=>openFacebookShare();
 el('card-close').onclick=el('card-back').onclick=()=>closeDialog(el('card'));
 for(const dialog of document.querySelectorAll('dialog')){
   dialog.addEventListener('close',()=>{if(resultPending)maybeOfferResult()});

@@ -112,11 +112,13 @@ dialog img{width:100%;border-radius:12px}
 #card-caption,#card-status{margin:10px 0 0;color:#d6c5b6;font-size:13px}
 #card-status{color:#ebcba7}
 #card-status[hidden]{display:none}
-#share-art,#card-back{display:block;width:100%;margin-top:10px}
+#share-art,#copy-link,#share-facebook,#card-back{display:block;width:100%;margin-top:10px}
 #share-art{background:#f1d2aa;border-color:#f1d2aa;color:#38271d;font-weight:700;font-size:16px;min-height:48px;white-space:normal}
 #share-art:active{background:#e4bc90}
 #share-art:disabled{opacity:.7;cursor:default}
-#card-back{background:transparent;border-color:#625b54;color:#f4ece2}
+#copy-link,#share-facebook,#card-back{background:transparent;border-color:#625b54;color:#f4ece2}
+#copy-link,#share-facebook{white-space:normal}
+#copy-link:active,#share-facebook:active{background:#3a342f}
 .sheet-close{position:relative;isolation:isolate;display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:#e8d8c8}
 .sheet-close::before{content:"";position:absolute;inset:7px;z-index:-1;border:1px solid #6c5c50;border-radius:50%;background:#3a342f;transition:background-color 120ms ease,border-color 120ms ease}
 .sheet-close::after{content:"";width:12px;height:12px;background:linear-gradient(45deg,transparent 45%,currentColor 46% 54%,transparent 55%),linear-gradient(-45deg,transparent 45%,currentColor 46% 54%,transparent 55%)}

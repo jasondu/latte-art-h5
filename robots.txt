@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://latte.wxa.net.cn/sitemap.xml

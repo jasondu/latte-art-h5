@@ -166,3 +166,5 @@ main:has([data-guide="2"]) .pour-readouts{outline:1px solid #b39775;outline-offs
 :is(:lang(id),:lang(vi),:lang(th)) #speed{column-gap:4px;padding-inline:6px;font-size:12px}
 
 :lang(th) body{font-family:system-ui,sans-serif}
+.sr-only{position:absolute;top:0;left:0;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0;pointer-events:none}
+.sr-only h1,.sr-only p{margin:0;padding:0}

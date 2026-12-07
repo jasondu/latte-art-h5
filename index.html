@@ -1,6 +1,62 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#191b1d"><title data-i18n="appTitle">拉花练习台</title><link rel="stylesheet" href="style.css?v=save-needle">
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#191b1d">
+<title data-i18n="appTitle">拉花练习台 / Latte Art Studio</title>
+<meta name="description" content="免费在线拉花练习。拉花练习台 / Latte Art Studio（Pour Studio）是浏览器里的 latte art simulator：按住杯面注奶，拖动奶流铺花，抬壶划过即可收线。提供爱心与郁金香示范。">
+<link rel="canonical" href="https://latte.wxa.net.cn/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pour Studio">
+<meta property="og:title" content="拉花练习台 / Latte Art Studio">
+<meta property="og:description" content="免费在线拉花练习。拉花练习台 / Latte Art Studio（Pour Studio）是浏览器里的 latte art simulator：按住杯面注奶，拖动奶流铺花，抬壶划过即可收线。提供爱心与郁金香示范。">
+<meta property="og:url" content="https://latte.wxa.net.cn/">
+<meta property="og:image" content="https://latte.wxa.net.cn/og-image.png">
+<meta property="og:image:secure_url" content="https://latte.wxa.net.cn/og-image.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="一杯完成的拉花。拉花练习台 / Latte Art Studio（Pour Studio），https://latte.wxa.net.cn/">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:locale:alternate" content="id_ID">
+<meta property="og:locale:alternate" content="vi_VN">
+<meta property="og:locale:alternate" content="th_TH">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="拉花练习台 / Latte Art Studio">
+<meta name="twitter:description" content="免费在线拉花练习。拉花练习台 / Latte Art Studio（Pour Studio）是浏览器里的 latte art simulator：按住杯面注奶，拖动奶流铺花，抬壶划过即可收线。提供爱心与郁金香示范。">
+<meta name="twitter:image" content="https://latte.wxa.net.cn/og-image.png">
+<meta name="twitter:image:alt" content="一杯完成的拉花。拉花练习台 / Latte Art Studio（Pour Studio），https://latte.wxa.net.cn/">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "拉花练习台 / Latte Art Studio",
+  "alternateName": ["Pour Studio", "拉花练习台", "Latte Art Studio", "在线拉花练习"],
+  "url": "https://latte.wxa.net.cn/",
+  "image": "https://latte.wxa.net.cn/og-image.png",
+  "description": "免费在线拉花练习。拉花练习台 / Latte Art Studio（Pour Studio）是浏览器里的 latte art simulator：按住杯面注奶，拖动奶流铺花，抬壶划过即可收线。提供爱心与郁金香示范。",
+  "applicationCategory": "EducationalApplication",
+  "operatingSystem": "Web",
+  "browserRequirements": "Requires JavaScript. Requires a modern browser.",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "CNY"
+  },
+  "inLanguage": ["zh-CN", "en", "zh-TW", "id", "vi", "th"]
+}
+</script>
+<link rel="stylesheet" href="style.css?v=seo-meta">
 <script defer src="https://cloud.umami.is/script.js" data-website-id="350eeeb2-e486-439b-ac71-3b33dfd89e9f" data-domains="latte.wxa.net.cn"></script>
-<main><header>
+</head>
+<main>
+<div class="sr-only">
+  <h1>拉花练习台 / Latte Art Studio</h1>
+  <p data-i18n="siteIntro">拉花练习台 / Latte Art Studio（Pour Studio）是一款免费的在线拉花练习工具，也是在浏览器中运行的 latte art simulator。按住咖啡杯面开始注奶，拖动奶流铺开图案，再抬高奶壶、收细奶流，从图案中心划过即可收出一条线。内置大白心与三层郁金香示范。</p>
+</div>
+<header>
   <div class="header-actions">
     <button id="demo"><span class="header-icon" id="demo-icon" aria-hidden="true">▷</span><span id="demo-label">看示范</span></button>
     <button id="history-open"><span class="header-icon" aria-hidden="true">◷</span><span data-i18n="history">看历史</span></button>
@@ -119,4 +175,4 @@
 <dialog id="history" aria-labelledby="history-title"><div class="sheet-head"><h2 id="history-title" tabindex="-1" autofocus data-i18n="historyTitle">拉花历史</h2><button id="history-close" class="sheet-close" aria-label="关闭历史" data-i18n-aria-label="closeHistory"></button></div><div id="history-list"></div></dialog>
 <dialog id="viewer" aria-labelledby="viewer-title"><div class="sheet-head"><h2 id="viewer-title" tabindex="-1" autofocus data-i18n="viewerTitle">本杯回放</h2><button id="viewer-close" class="sheet-close" aria-label="关闭" data-i18n-aria-label="close"></button></div><img id="viewer-img" alt="拉花杯面" data-i18n-alt="historyCover"><button id="history-play" data-i18n="historyPlay">▷ 在杯中回放</button></dialog>
 <p id="archive-error" role="alert" hidden></p>
-<dialog id="card" aria-labelledby="card-title"><div class="sheet-head"><h2 id="card-title" tabindex="-1" autofocus data-i18n="artworkReady">我的拉花</h2><button id="card-close" type="button" class="sheet-close" aria-label="关闭" data-i18n-aria-label="close"></button></div><img id="photo" alt="我的咖啡拉花" data-i18n-alt="artwork"><p id="card-caption" data-i18n="saveHelp">长按图片即可保存</p><p id="card-status" role="status" hidden></p><button id="share-art" type="button" data-i18n="shareArt">分享我的拉花</button><button id="card-back" type="button" data-i18n="returnPractice">返回练习</button></dialog></main><script src="fluid.js?v=etching-needle"></script><script src="gpu.js?v=etching-needle"></script><script src="dialogs.js?v=soft-dialogs"></script><script src="i18n.js?v=save-needle"></script><script src="history.js?v=bilingual"></script><script src="studio.js?v=share-cup"></script></html>
+<dialog id="card" aria-labelledby="card-title"><div class="sheet-head"><h2 id="card-title" tabindex="-1" autofocus data-i18n="artworkReady">我的拉花</h2><button id="card-close" type="button" class="sheet-close" aria-label="关闭" data-i18n-aria-label="close"></button></div><img id="photo" alt="我的咖啡拉花" data-i18n-alt="artwork"><p id="card-caption" data-i18n="saveHelp">长按图片即可保存</p><p id="card-status" role="status" hidden></p><button id="share-art" type="button" data-i18n="shareArt">分享我的拉花</button><button id="card-back" type="button" data-i18n="returnPractice">返回练习</button></dialog></main><script src="fluid.js?v=etching-needle"></script><script src="gpu.js?v=etching-needle"></script><script src="dialogs.js?v=soft-dialogs"></script><script src="i18n.js?v=seo-meta"></script><script src="history.js?v=bilingual"></script><script src="studio.js?v=share-cup"></script></html>

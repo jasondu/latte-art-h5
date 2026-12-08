@@ -1,0 +1,14 @@
+{
+  "skills": {
+    "setup-pstack": {
+      "commit": "ecaecf2a4bcdf75d2e0ebfcd3a20dcdbcb2320a8",
+      "computedHash": "1780e98d1f917edd1b09986432cdad9dc4538c548337ce8ee97246c994d9e3f1",
+      "installMode": "copy",
+      "ref": "main",
+      "skillPath": "pstack/skills/setup-pstack/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

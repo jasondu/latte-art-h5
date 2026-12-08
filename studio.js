@@ -3,12 +3,10 @@ function trackFeature(event,data){
   if(location.hostname!=='latte.wxa.net.cn')return;
   try{window.umami?.track(event,data)?.catch(()=>{})}catch{}
 }
-// Chromium fires beforeinstallprompt when it is ready to offer install, and
-// appinstalled when install finishes. We do not call preventDefault or prompt(),
-// so the browser keeps its own Install control and we never see that dialog's
-// accept or dismiss. iOS Safari has neither event; a home-screen launch shows
-// up only as pwa_standalone_open. That open is once per tab session. visit is
-// first the first time this browser records a standalone launch, then return.
+// Chromium fires beforeinstallprompt when it can install, and appinstalled when
+// install finishes. iOS never fires those; a home-screen launch is only
+// pwa_standalone_open. That open is once per tab session. visit is first the
+// first time this browser records a standalone launch, then return.
 function installedDisplay(){
   for(const mode of ['standalone','fullscreen','minimal-ui','window-controls-overlay']){
     if(matchMedia('(display-mode: '+mode+')').matches)return mode;
@@ -16,12 +14,109 @@ function installedDisplay(){
   if(navigator.standalone)return 'ios';
   return '';
 }
+// A dismiss (or a Chromium install dialog the person closes) stays quiet for
+// 7 days. An already-installed launch never shows the guide. During the quiet
+// period, beforeinstallprompt is left alone so the browser's own Install
+// control can stay.
+const installDismissKey='latte-studio-install-dismissed';
+const installQuietMs=7*24*60*60*1000;
+let deferredInstall=null,installGuidePath='';
+function installDismissed(){
+  try{
+    const at=Number(localStorage.getItem(installDismissKey));
+    return Number.isFinite(at) && Date.now()-at<installQuietMs;
+  }catch{return false}
+}
+function rememberInstallDismiss(){
+  try{localStorage.setItem(installDismissKey,String(Date.now()))}catch{}
+}
+function iosHomeScreenBrowser(){
+  const ua=navigator.userAgent||'';
+  if(/FBAN|FBAV|FB_IAB|FBIOS|Instagram|MicroMessenger|Line\/|Twitter|Snapchat/i.test(ua))return false;
+  if(/iPad|iPhone|iPod/.test(ua))return true;
+  return navigator.platform==='MacIntel' && navigator.maxTouchPoints>1;
+}
+function paintInstallGuide(){
+  const ios=installGuidePath==='ios';
+  el('install-guide-title').textContent=translate(ios?'installIosTitle':'installTitle');
+  el('install-guide-body').textContent=translate(ios?'installIosBody':'installBody');
+  const action=el('install-guide-go');
+  action.hidden=ios;
+  action.textContent=translate('installAction');
+  el('install-guide-dismiss').textContent=translate('installLater');
+}
+function layoutInstallGuide(){
+  const guide=el('install-guide');
+  if(!guide||guide.hidden||!studio)return;
+  const side=matchMedia('(min-width:980px)').matches;
+  if(side){
+    studio.classList.remove('install-guide-open');
+    studio.style.removeProperty('--install-guide-space');
+    studio.style.removeProperty('--install-cup-cap');
+    return;
+  }
+  studio.style.removeProperty('--install-cup-cap');
+  studio.classList.add('install-guide-open');
+  const blockers=[el('cup'),el('finish-button'),el('pour-pad'),el('flow-button'),el('speed')];
+  for(let pass=0;pass<3;pass++){
+    studio.style.setProperty('--install-guide-space',Math.ceil(guide.getBoundingClientRect().height+8)+'px');
+    const banner=guide.getBoundingClientRect();
+    let overflow=0;
+    for(const node of blockers){
+      if(!node||node.hidden)continue;
+      const box=node.getBoundingClientRect();
+      if(box.width===0||box.height===0)continue;
+      overflow=Math.max(overflow,box.bottom-banner.top+8);
+    }
+    if(overflow<=1)break;
+    const cap=Math.max(220,Math.round(el('cup').getBoundingClientRect().width-overflow));
+    if(studio.style.getPropertyValue('--install-cup-cap')===cap+'px')break;
+    studio.style.setProperty('--install-cup-cap',cap+'px');
+  }
+}
+function hideInstallGuide(){
+  const guide=el('install-guide');
+  if(guide)guide.hidden=true;
+  studio?.classList.remove('install-guide-open');
+  studio?.style.removeProperty('--install-guide-space');
+  studio?.style.removeProperty('--install-cup-cap');
+  installGuidePath='';
+}
+function showInstallGuide(path){
+  if(installedDisplay()||installDismissed())return;
+  const guide=el('install-guide');
+  if(!guide)return;
+  const already=installGuidePath===path && !guide.hidden;
+  installGuidePath=path;
+  paintInstallGuide();
+  guide.hidden=false;
+  layoutInstallGuide();
+  if(!already)trackFeature('pwa_install_banner_shown',{path});
+}
+function dismissInstallGuide(){
+  const path=installGuidePath;
+  if(!path)return;
+  trackFeature('pwa_install_banner_dismissed',{path});
+  rememberInstallDismiss();
+  deferredInstall=null;
+  hideInstallGuide();
+}
+function maybeShowIosInstallGuide(){
+  if(installGuidePath||deferredInstall||installedDisplay()||installDismissed())return;
+  if(iosHomeScreenBrowser())showInstallGuide('ios');
+}
 function trackInstallFunnel(){
-  window.addEventListener('beforeinstallprompt',()=>{
+  window.addEventListener('beforeinstallprompt',event=>{
     trackFeature('pwa_install_available');
+    if(installedDisplay()||installDismissed())return;
+    event.preventDefault();
+    deferredInstall=event;
+    showInstallGuide('chromium');
   });
   window.addEventListener('appinstalled',()=>{
     trackFeature('pwa_installed');
+    deferredInstall=null;
+    hideInstallGuide();
   });
   const mode=installedDisplay();
   if(!mode)return;
@@ -989,13 +1084,35 @@ function displayLanguage(){
   recordings.displayReplayLabel();
   if(el('card').open && artworkCanvas)publishArtwork();
   if(guideStep)showGuide(guideStep);
+  if(installGuidePath){
+    paintInstallGuide();
+    layoutInstallGuide();
+  }
 }
 el('language').onchange=event=>{
   setLocale(event.target.value);
   displayLanguage();
 };
 displayLanguage();
+el('install-guide-go').onclick=async()=>{
+  const promptEvent=deferredInstall;
+  if(!promptEvent)return;
+  deferredInstall=null;
+  let choice='dismissed';
+  try{
+    await promptEvent.prompt();
+    const result=await promptEvent.userChoice;
+    choice=result?.outcome==='accepted'?'accepted':'dismissed';
+  }catch{choice='dismissed'}
+  trackFeature('pwa_install_banner_clicked',{path:'chromium',choice});
+  hideInstallGuide();
+  if(choice!=='accepted')rememberInstallDismiss();
+};
+el('install-guide-dismiss').onclick=el('install-guide-close').onclick=dismissInstallGuide;
+addEventListener('resize',()=>{if(installGuidePath)layoutInstallGuide()});
+document.fonts?.ready.then(()=>{if(installGuidePath)layoutInstallGuide()}).catch(()=>{});
 startCup();
 let seenGuide=false;
 try{seenGuide=localStorage.getItem(guideKey)==='seen'}catch{}
 if(!seenGuide)showGuide(1);
+maybeShowIosInstallGuide();

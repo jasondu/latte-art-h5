@@ -3,6 +3,40 @@ function trackFeature(event,data){
   if(location.hostname!=='latte.wxa.net.cn')return;
   try{window.umami?.track(event,data)?.catch(()=>{})}catch{}
 }
+// Chromium fires beforeinstallprompt when it is ready to offer install, and
+// appinstalled when install finishes. We do not call preventDefault or prompt(),
+// so the browser keeps its own Install control and we never see that dialog's
+// accept or dismiss. iOS Safari has neither event; a home-screen launch shows
+// up only as pwa_standalone_open. That open is once per tab session. visit is
+// first the first time this browser records a standalone launch, then return.
+function installedDisplay(){
+  for(const mode of ['standalone','fullscreen','minimal-ui','window-controls-overlay']){
+    if(matchMedia('(display-mode: '+mode+')').matches)return mode;
+  }
+  if(navigator.standalone)return 'ios';
+  return '';
+}
+function trackInstallFunnel(){
+  window.addEventListener('beforeinstallprompt',()=>{
+    trackFeature('pwa_install_available');
+  });
+  window.addEventListener('appinstalled',()=>{
+    trackFeature('pwa_installed');
+  });
+  const mode=installedDisplay();
+  if(!mode)return;
+  try{
+    if(sessionStorage.getItem('latte-studio-pwa-session'))return;
+    sessionStorage.setItem('latte-studio-pwa-session','1');
+  }catch{}
+  let visit='unknown';
+  try{
+    visit=localStorage.getItem('latte-studio-pwa-opened')?'return':'first';
+    if(visit==='first')localStorage.setItem('latte-studio-pwa-opened','1');
+  }catch{}
+  trackFeature('pwa_standalone_open',{visit,mode});
+}
+trackInstallFunnel();
 const cup=el('cup'), ctx=cup.getContext('2d',{alpha:false});
 const studio=cup.closest('main'),needleTool=el('needle-tool');
 let needleActive=false;
@@ -699,7 +733,10 @@ for(const button of el('lessons').querySelectorAll('[data-lesson]'))button.oncli
   if(guideStep)dismissGuide();
   replaceCup(button.dataset.lesson);
 };
+// Web Share and Copy link keep the artwork campaign. Facebook's sharer only
+// receives a page URL (it cannot attach the local PNG) and uses its own source.
 const shareUrl='https://latte.wxa.net.cn/?utm_source=share&utm_medium=artwork&utm_campaign=finished_cup';
+const facebookShareUrl='https://latte.wxa.net.cn/?utm_source=facebook&utm_medium=share&utm_campaign=finished_cup';
 const artworkFont='-apple-system,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Noto Sans CJK SC","Microsoft YaHei","WenQuanYi Micro Hei","Droid Sans Fallback",sans-serif';
 let artworkCanvas=null,artworkBlob=null,artworkSource='empty',offeredFor=null,resultPending=false,sharing=false;
 function schedule(next){
@@ -804,7 +841,48 @@ async function shareOrSave(){
       }
     }
   }
+  // Facebook and Instagram webviews often reject both the file share and the
+  // download. Don't report a save that never happened; the link actions remain.
+  if(facebookInAppBrowser()){setCardStatus('shareUseFallback');return}
   downloadArtwork(blob);
+}
+function facebookInAppBrowser(){
+  return /FBAN|FBAV|FB_IAB|FBIOS|Instagram/i.test(navigator.userAgent||'');
+}
+function copyText(text){
+  const field=document.createElement('textarea');
+  field.value=text;
+  field.readOnly=true;
+  field.style.cssText='position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;outline:none;box-shadow:none;background:transparent;font-size:16px';
+  document.body.append(field);
+  field.focus();
+  field.select();
+  try{field.setSelectionRange(0,text.length)}catch{}
+  let ok=false;
+  try{ok=document.execCommand('copy')}catch{ok=false}
+  field.remove();
+  return ok;
+}
+function markLinkCopied(){
+  setCardStatus('linkCopied');
+  trackFeature('artwork_link_copied',{source:artworkSource,cup_ml:capacity});
+}
+function openFacebookShare(){
+  const href='https://www.facebook.com/sharer/sharer.php?u='+encodeURIComponent(facebookShareUrl);
+  let popup=null;
+  try{popup=window.open(href,'_blank')}catch{popup=null}
+  if(popup){
+    try{popup.opener=null}catch{}
+  }else{
+    const link=document.createElement('a');
+    link.href=href;
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+    el('card').append(link);
+    link.click();
+    link.remove();
+  }
+  trackFeature('artwork_facebook_share',{source:artworkSource,cup_ml:capacity});
 }
 el('save').onclick=()=>openArtwork();
 el('share-art').onclick=async()=>{
@@ -812,6 +890,18 @@ el('share-art').onclick=async()=>{
   sharing=true;el('share-art').disabled=true;
   try{await shareOrSave()}finally{sharing=false;el('share-art').disabled=false}
 };
+el('copy-link').onclick=async()=>{
+  const legacy=copyText(shareUrl);
+  try{
+    if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(shareUrl);
+    else if(!legacy)throw new Error('copy failed');
+    markLinkCopied();
+  }catch{
+    if(legacy)markLinkCopied();
+    else setCardStatus('linkCopyFailed');
+  }
+};
+el('share-facebook').onclick=()=>openFacebookShare();
 el('card-close').onclick=el('card-back').onclick=()=>closeDialog(el('card'));
 for(const dialog of document.querySelectorAll('dialog')){
   dialog.addEventListener('close',()=>{if(resultPending)maybeOfferResult()});

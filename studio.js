@@ -81,6 +81,7 @@ function hideInstallGuide(){
   studio?.style.removeProperty('--install-guide-space');
   studio?.style.removeProperty('--install-cup-cap');
   installGuidePath='';
+  syncShortcutIntro();
 }
 function showInstallGuide(path){
   if(installedDisplay()||installDismissed())return;
@@ -92,6 +93,7 @@ function showInstallGuide(path){
   guide.hidden=false;
   layoutInstallGuide();
   if(!already)trackFeature('pwa_install_banner_shown',{path});
+  syncShortcutIntro();
 }
 function dismissInstallGuide(){
   const path=installGuidePath;
@@ -608,6 +610,7 @@ modeSwitch.onclick=()=>{
   padGesture=null;stickKeys.clear();pourPad.classList.remove('active');
   setStick(0,0);
   controls();
+  updateStickKeys();
   if(guideStep===2 || guideStep===3){
     showGuide(guideStep);
   }
@@ -709,9 +712,14 @@ function endPad(e){
 }
 pourPad.onpointerup=pourPad.onpointercancel=pourPad.onlostpointercapture=endPad;
 function updateStickKeys(){
-  pourPad.classList.toggle('active',stickKeys.size>0);
-  const x=Number(stickKeys.has('ArrowRight'))-Number(stickKeys.has('ArrowLeft'));
-  const y=Number(stickKeys.has('ArrowUp'))-Number(stickKeys.has('ArrowDown'));
+  if(playing || padGesture)return;
+  const left=stickKeys.has('ArrowLeft') || (!beginnerMode && shortcutKeys.has('a'));
+  const right=stickKeys.has('ArrowRight') || (!beginnerMode && shortcutKeys.has('d'));
+  const up=stickKeys.has('ArrowUp') || (!beginnerMode && shortcutKeys.has('w'));
+  const down=stickKeys.has('ArrowDown') || (!beginnerMode && shortcutKeys.has('s'));
+  const x=Number(right)-Number(left);
+  const y=Number(up)-Number(down);
+  pourPad.classList.toggle('active',x!==0 || y!==0);
   setStick(x*stickRadius,y*stickRadius);
 }
 pourPad.onkeydown=pourPad.onkeyup=e=>{
@@ -806,6 +814,128 @@ document.addEventListener('pointerdown',e=>{
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape' && openAdjust){openAdjust.focus();closeAdjust()}
 });
+const shortcutKeys=new Set();
+const shortcutSeenKey='latte-studio-shortcuts-seen';
+let spaceHeld=false,shortcutIntroAuto=false,shortcutHideQuiet=false;
+function shortcutBlocked(event){
+  if(event.isComposing || event.altKey || event.ctrlKey || event.metaKey)return true;
+  const target=event.target;
+  if(target instanceof Element){
+    if(target.closest('dialog[open]'))return true;
+    const tag=target.tagName;
+    if(tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT' || target.isContentEditable)return true;
+  }
+  return Boolean(document.querySelector('dialog[open]'));
+}
+function nativeSpaceTarget(target){
+  if(!(target instanceof Element))return false;
+  const tag=target.tagName;
+  if(tag==='BUTTON' || tag==='A' || tag==='SUMMARY')return true;
+  const role=target.getAttribute('role');
+  return role==='button' || role==='switch' || role==='checkbox';
+}
+function releaseShortcutKeys(){
+  const hadStick=shortcutKeys.size>0;
+  shortcutKeys.clear();
+  if(spaceHeld){
+    spaceHeld=false;
+    if(finishPointer===null)releaseFinish(false);
+  }
+  if(hadStick)updateStickKeys();
+}
+function isSpaceKey(event){
+  return event.key===' ' || event.code==='Space';
+}
+document.addEventListener('keydown',event=>{
+  if(shortcutBlocked(event)){releaseShortcutKeys();return}
+  if(isSpaceKey(event)){
+    if(event.target===finishButton || nativeSpaceTarget(event.target))return;
+    event.preventDefault();
+    if(event.repeat || spaceHeld)return;
+    spaceHeld=true;
+    pressFinish();
+    return;
+  }
+  if(event.key.length!==1)return;
+  const key=event.key.toLowerCase();
+  if(key==='r'){
+    if(event.repeat)return;
+    event.preventDefault();
+    replaceCup(false);
+    return;
+  }
+  if(!'wasd'.includes(key))return;
+  event.preventDefault();
+  shortcutKeys.add(key);
+  if(!beginnerMode)updateStickKeys();
+});
+document.addEventListener('keyup',event=>{
+  if(isSpaceKey(event)){
+    if(event.target===finishButton)return;
+    if(!spaceHeld){
+      if(shortcutBlocked(event) || nativeSpaceTarget(event.target))return;
+      event.preventDefault();
+      return;
+    }
+    event.preventDefault();
+    spaceHeld=false;
+    if(finishPointer===null)releaseFinish(true);
+    return;
+  }
+  if(event.key.length!==1)return;
+  const key=event.key.toLowerCase();
+  if(!shortcutKeys.has(key))return;
+  shortcutKeys.delete(key);
+  if(!shortcutBlocked(event))event.preventDefault();
+  updateStickKeys();
+});
+window.addEventListener('blur',releaseShortcutKeys);
+document.addEventListener('focusin',()=>{
+  if(document.querySelector('dialog[open]'))releaseShortcutKeys();
+});
+function shortcutsDismissed(){
+  try{return localStorage.getItem(shortcutSeenKey)==='1'}catch{return false}
+}
+function rememberShortcutsDismissed(){
+  try{localStorage.setItem(shortcutSeenKey,'1')}catch{}
+}
+function desktopShortcutLayout(){
+  return matchMedia('(min-width:1024px) and (orientation:landscape)').matches;
+}
+function installGuideVisible(){
+  const guide=el('install-guide');
+  return Boolean(guide && !guide.hidden);
+}
+function syncShortcutIntro(){
+  const dialog=el('shortcuts');
+  if(!dialog)return;
+  if((!desktopShortcutLayout() || installGuideVisible()) && shortcutIntroAuto && dialog.open){
+    closeShortcutIntro(false);
+    return;
+  }
+  if(!desktopShortcutLayout() || shortcutsDismissed() || installGuideVisible() || dialog.open)return;
+  shortcutIntroAuto=true;
+  showDialog(dialog);
+}
+function closeShortcutIntro(remember){
+  const dialog=el('shortcuts');
+  shortcutHideQuiet=!remember;
+  shortcutIntroAuto=false;
+  if(dialog?.open)closeDialog(dialog);
+  else if(remember)rememberShortcutsDismissed();
+}
+el('shortcuts').addEventListener('close',()=>{
+  if(!shortcutHideQuiet)rememberShortcutsDismissed();
+  shortcutHideQuiet=false;
+  shortcutIntroAuto=false;
+});
+el('shortcuts-close').onclick=el('shortcuts-dismiss').onclick=()=>closeShortcutIntro(true);
+el('shortcuts-open').onclick=async()=>{
+  if(pointer!==null || finishStarted!==null)return;
+  if(!await closeDialog(settings))return;
+  shortcutIntroAuto=false;
+  showDialog(el('shortcuts'));
+};
 el('reset').onclick=()=>replaceCup(false);
 const cupSizes=el('cup-sizes');
 const cupSizeOptions=cupSizes.querySelectorAll('[data-capacity]');
@@ -1109,10 +1239,14 @@ el('install-guide-go').onclick=async()=>{
   if(choice!=='accepted')rememberInstallDismiss();
 };
 el('install-guide-dismiss').onclick=el('install-guide-close').onclick=dismissInstallGuide;
-addEventListener('resize',()=>{if(installGuidePath)layoutInstallGuide()});
+addEventListener('resize',()=>{
+  if(installGuidePath)layoutInstallGuide();
+  syncShortcutIntro();
+});
 document.fonts?.ready.then(()=>{if(installGuidePath)layoutInstallGuide()}).catch(()=>{});
 startCup();
 let seenGuide=false;
 try{seenGuide=localStorage.getItem(guideKey)==='seen'}catch{}
 if(!seenGuide)showGuide(1);
 maybeShowIosInstallGuide();
+setTimeout(syncShortcutIntro,500);

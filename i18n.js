@@ -107,7 +107,16 @@ const translations={
   historyError: ["无法读取本机历史，请检查浏览器存储权限。", "Could not load History. Check your browser storage permissions.", "無法讀取本機歷史紀錄，請檢查瀏覽器的儲存權限。", "Riwayat tidak dapat dimuat. Periksa izin penyimpanan peramban.", "Không thể tải lịch sử. Hãy kiểm tra quyền lưu trữ của trình duyệt.", "โหลดประวัติไม่ได้ โปรดตรวจสอบสิทธิ์การเก็บข้อมูลของเบราว์เซอร์"],
   historyArtwork: ["历史作品", "Saved pour", "歷史作品", "Karya tersimpan", "Tác phẩm đã lưu", "ผลงานที่บันทึกไว้"],
   stop: ["■ 停止", "■ Stop", "■ 停止", "■ Berhenti", "■ Dừng", "■ หยุด"],
-  replay: ["▷ 回放", "▷ Replay", "▷ 重播", "▷ Putar ulang", "▷ Phát lại", "▷ เล่นซ้ำ"]
+  replay: ["▷ 回放", "▷ Replay", "▷ 重播", "▷ Putar ulang", "▷ Phát lại", "▷ เล่นซ้ำ"],
+  shortcutsTitle: ["快捷键", "Shortcuts", "快捷鍵", "Pintasan", "Phím tắt", "แป้นพิมพ์ลัด"],
+  shortcutMouseKey: ["拖动", "Drag", "拖曳", "Seret", "Kéo", "ลาก"],
+  shortcutMouse: ["在杯面上按住并拖动，移动注奶落点。", "Hold and drag on the cup to move where the milk lands.", "在杯面上按住並拖曳，移動注奶落點。", "Tahan dan seret di cangkir untuk memindahkan titik jatuh susu.", "Nhấn giữ và kéo trên mặt cốc để di chuyển điểm rót sữa.", "กดค้างแล้วลากบนถ้วยเพื่อย้ายจุดที่นมตก"],
+  shortcutSpaceKey: ["空格", "Space", "空白", "Spasi", "Cách", "Space"],
+  shortcutSpace: ["新手模式：按住空格键，等同按住「收缸」。", "Beginner: hold Space, the same as holding Finish.", "新手模式：按住空白鍵，等同按住「收缸」。", "Mode pemula: tahan Spasi, sama seperti menahan Akhiri.", "Chế độ người mới: giữ phím cách, giống như giữ nút Kết thúc.", "โหมดผู้เริ่มต้น: กด Space ค้างไว้ เหมือนกดปุ่มจบการเทค้างไว้"],
+  shortcutHeight: ["进阶模式：按住 W 抬高壶嘴，按住 S 降低。松开后回正。", "Advanced: hold W to raise the pitcher and S to lower it. Release to recenter.", "進階模式：按住 W 抬高壺嘴，按住 S 降低。放開後回正。", "Mode lanjutan: tahan W untuk menaikkan teko dan S untuk menurunkan. Lepas untuk kembali ke tengah.", "Chế độ nâng cao: giữ W để nâng ca và S để hạ ca. Thả ra để về giữa.", "โหมดขั้นสูง: กด W ค้างเพื่อยกเหยือก และ S เพื่อลดลง ปล่อยเพื่อกลับตรงกลาง"],
+  shortcutFlow: ["进阶模式：按住 A 加大流量，按住 D 减小。松开后回正。", "Advanced: hold A to increase flow and D to reduce it. Release to recenter.", "進階模式：按住 A 加大流量，按住 D 減小。放開後回正。", "Mode lanjutan: tahan A untuk menambah aliran dan D untuk mengurangi. Lepas untuk kembali ke tengah.", "Chế độ nâng cao: giữ A để tăng dòng sữa và D để giảm. Thả ra để về giữa.", "โหมดขั้นสูง: กด A ค้างเพื่อเพิ่มการไหล และ D เพื่อลด ปล่อยเพื่อกลับตรงกลาง"],
+  shortcutNewCup: ["按 R，再来一杯。", "Press R for a new cup.", "按 R，再來一杯。", "Tekan R untuk cangkir baru.", "Nhấn R để bắt đầu cốc mới.", "กด R เพื่อเริ่มถ้วยใหม่"],
+  shortcutGotIt: ["知道了", "Got it", "知道了", "Mengerti", "Đã hiểu", "เข้าใจแล้ว"]
 };
 const localeKey='latte-studio-language';
 function detectLocale(preferences){

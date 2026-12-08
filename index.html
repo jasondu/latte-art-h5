@@ -55,7 +55,7 @@
   "inLanguage": ["zh-CN", "en", "zh-TW", "id", "vi", "th"]
 }
 </script>
-<link rel="stylesheet" href="style.css?v=desktop-layout">
+<link rel="stylesheet" href="style.css?v=shortcuts">
 <script defer src="https://cloud.umami.is/script.js" data-website-id="350eeeb2-e486-439b-ac71-3b33dfd89e9f" data-domains="latte.wxa.net.cn"></script>
 </head>
 <main>
@@ -184,6 +184,18 @@
   <input id="nozzle-width" type="range" min="30" max="130" step="5" value="100" aria-describedby="nozzle-width-help">
   <div class="setting-range-labels" aria-hidden="true"><span data-i18n="narrower">更细</span><span data-i18n="wider">更宽</span></div>
   <p id="nozzle-width-help" data-i18n="nozzleHelp">调整奶流落点的宽度。100% 为标准壶嘴。</p>
+  <button id="shortcuts-open" type="button" data-i18n="shortcutsTitle">快捷键</button>
+</dialog>
+<dialog id="shortcuts" aria-labelledby="shortcuts-title">
+  <div class="sheet-head"><h2 id="shortcuts-title" tabindex="-1" autofocus data-i18n="shortcutsTitle">快捷键</h2><button id="shortcuts-close" type="button" class="sheet-close" aria-label="关闭" data-i18n-aria-label="close"></button></div>
+  <ul class="shortcut-list">
+    <li><span class="shortcut-keys"><kbd data-i18n="shortcutMouseKey">拖动</kbd></span><p data-i18n="shortcutMouse">在杯面上按住并拖动，移动注奶落点。</p></li>
+    <li><span class="shortcut-keys"><kbd data-i18n="shortcutSpaceKey">空格</kbd></span><p data-i18n="shortcutSpace">新手模式：按住空格键，等同按住「收缸」。</p></li>
+    <li><span class="shortcut-keys"><kbd>W</kbd><kbd>S</kbd></span><p data-i18n="shortcutHeight">进阶模式：按住 W 抬高壶嘴，按住 S 降低。松开后回正。</p></li>
+    <li><span class="shortcut-keys"><kbd>A</kbd><kbd>D</kbd></span><p data-i18n="shortcutFlow">进阶模式：按住 A 加大流量，按住 D 减小。松开后回正。</p></li>
+    <li><span class="shortcut-keys"><kbd>R</kbd></span><p data-i18n="shortcutNewCup">按 R，再来一杯。</p></li>
+  </ul>
+  <button id="shortcuts-dismiss" type="button" data-i18n="shortcutGotIt">知道了</button>
 </dialog>
 <dialog id="cup-sizes" aria-labelledby="cup-sizes-title">
   <div class="sheet-head"><h2 id="cup-sizes-title" tabindex="-1" autofocus data-i18n="cupSize">选择杯型</h2><button id="cup-sizes-close" class="sheet-close" aria-label="关闭杯型选择" data-i18n-aria-label="closeCupSizes"></button></div>
@@ -195,7 +207,7 @@
 <dialog id="history" aria-labelledby="history-title"><div class="sheet-head"><h2 id="history-title" tabindex="-1" autofocus data-i18n="historyTitle">拉花历史</h2><button id="history-close" class="sheet-close" aria-label="关闭历史" data-i18n-aria-label="closeHistory"></button></div><div id="history-list"></div></dialog>
 <dialog id="viewer" aria-labelledby="viewer-title"><div class="sheet-head"><h2 id="viewer-title" tabindex="-1" autofocus data-i18n="viewerTitle">本杯回放</h2><button id="viewer-close" class="sheet-close" aria-label="关闭" data-i18n-aria-label="close"></button></div><img id="viewer-img" alt="拉花杯面" data-i18n-alt="historyCover"><button id="history-play" data-i18n="historyPlay">▷ 在杯中回放</button></dialog>
 <p id="archive-error" role="alert" hidden></p>
-<dialog id="card" aria-labelledby="card-title"><div class="sheet-head"><h2 id="card-title" tabindex="-1" autofocus data-i18n="artworkReady">我的拉花</h2><button id="card-close" type="button" class="sheet-close" aria-label="关闭" data-i18n-aria-label="close"></button></div><img id="photo" alt="我的咖啡拉花" data-i18n-alt="artwork"><p id="card-caption" data-i18n="saveHelp">长按图片即可保存</p><p id="card-status" role="status" hidden></p><button id="share-art" type="button" data-i18n="shareArt">分享我的拉花</button><button id="copy-link" type="button" data-i18n="copyLink">复制链接</button><button id="share-facebook" type="button" data-i18n="shareFacebook">分享到 Facebook</button><button id="card-back" type="button" data-i18n="returnPractice">返回练习</button></dialog></main><script src="fluid.js?v=etching-needle"></script><script src="gpu.js?v=etching-needle"></script><script src="dialogs.js?v=soft-dialogs"></script><script src="i18n.js?v=install-guide"></script><script src="history.js?v=bilingual"></script><script src="studio.js?v=install-guide"></script><script>
+<dialog id="card" aria-labelledby="card-title"><div class="sheet-head"><h2 id="card-title" tabindex="-1" autofocus data-i18n="artworkReady">我的拉花</h2><button id="card-close" type="button" class="sheet-close" aria-label="关闭" data-i18n-aria-label="close"></button></div><img id="photo" alt="我的咖啡拉花" data-i18n-alt="artwork"><p id="card-caption" data-i18n="saveHelp">长按图片即可保存</p><p id="card-status" role="status" hidden></p><button id="share-art" type="button" data-i18n="shareArt">分享我的拉花</button><button id="copy-link" type="button" data-i18n="copyLink">复制链接</button><button id="share-facebook" type="button" data-i18n="shareFacebook">分享到 Facebook</button><button id="card-back" type="button" data-i18n="returnPractice">返回练习</button></dialog></main><script src="fluid.js?v=etching-needle"></script><script src="gpu.js?v=etching-needle"></script><script src="dialogs.js?v=soft-dialogs"></script><script src="i18n.js?v=shortcuts"></script><script src="history.js?v=bilingual"></script><script src="studio.js?v=shortcuts"></script><script>
 if('serviceWorker' in navigator){
   navigator.serviceWorker.register('sw.js',{scope:'/',updateViaCache:'none'}).catch(()=>{});
 }

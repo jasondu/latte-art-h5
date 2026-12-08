@@ -493,10 +493,10 @@ function demoJet(t){
     const liftTime=Math.min(1,progress/.22);
     const lift=liftTime*liftTime;
     const travel=Math.max(0,(progress-.22)/.78);
-    const cutRate=heartPoolRate+(.24-heartPoolRate)*lift;
+    const cutRate=heartPoolRate+(.08-heartPoolRate)*lift;
     // Close the stream gently as the cut starts and faster past the foam edge.
-    const taper=1-travel**1.35;
-    return {x:.5,y:.5+.35*travel,height:.05+.83*lift,rate:cutRate*taper};
+    const taper=1-travel**0.95;
+    return {x:.5,y:.5+.40*travel,height:.05+.96*lift,rate:cutRate*taper};
   }
   return null;
 }

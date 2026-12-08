@@ -1,0 +1,270 @@
+#!/usr/bin/env bash
+# Launch, doctor, and tear down an isolated Pour Studio static server for verification.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+STATE_ROOT="${LATTE_ART_VERIFY_STATE_ROOT:-/tmp/latte-art-verify}"
+CMD="${1:-}"
+RUN_ID="${2:-${LATTE_ART_VERIFY_RUN_ID:-}}"
+
+usage() {
+  cat <<'EOF'
+Usage:
+  control-latte-art launch [RUN_ID]
+  control-latte-art doctor RUN_ID
+  control-latte-art url RUN_ID
+  control-latte-art state-dir RUN_ID
+  control-latte-art cleanup RUN_ID
+
+Environment:
+  LATTE_ART_VERIFY_STATE_ROOT  Override state root (default /tmp/latte-art-verify)
+  LATTE_ART_VERIFY_PORT        Prefer this port on launch when free
+  LATTE_ART_VERIFY_RUN_ID      Default RUN_ID when the second arg is omitted
+EOF
+}
+
+require_run_id() {
+  if [[ -z "${RUN_ID}" ]]; then
+    echo "RUN_ID is required" >&2
+    usage >&2
+    exit 2
+  fi
+}
+
+state_dir() {
+  require_run_id
+  printf '%s\n' "${STATE_ROOT}/${RUN_ID}"
+}
+
+read_state() {
+  local dir
+  dir="$(state_dir)"
+  if [[ ! -f "${dir}/url" || ! -f "${dir}/pid" || ! -f "${dir}/port" ]]; then
+    echo "No launch state at ${dir}" >&2
+    exit 1
+  fi
+  URL="$(cat "${dir}/url")"
+  PID="$(cat "${dir}/pid")"
+  PORT="$(cat "${dir}/port")"
+}
+
+pick_port() {
+  if [[ -n "${LATTE_ART_VERIFY_PORT:-}" ]]; then
+    if python3 - "$LATTE_ART_VERIFY_PORT" <<'PY'
+import socket, sys
+port = int(sys.argv[1])
+s = socket.socket()
+try:
+    s.bind(("127.0.0.1", port))
+except OSError:
+    sys.exit(1)
+finally:
+    s.close()
+sys.exit(0)
+PY
+    then
+      printf '%s\n' "$LATTE_ART_VERIFY_PORT"
+      return
+    fi
+  fi
+  python3 - <<'PY'
+import socket
+s = socket.socket()
+s.bind(("127.0.0.1", 0))
+print(s.getsockname()[1])
+s.close()
+PY
+}
+
+launch() {
+  if [[ -z "${RUN_ID}" ]]; then
+    RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+  fi
+  local dir port log
+  dir="${STATE_ROOT}/${RUN_ID}"
+  if [[ -f "${dir}/pid" ]] && kill -0 "$(cat "${dir}/pid")" 2>/dev/null; then
+    echo "Run ${RUN_ID} already has a live server (pid $(cat "${dir}/pid")). Refusing to double-launch." >&2
+    exit 1
+  fi
+  mkdir -p "${dir}"
+  port="$(pick_port)"
+  log="${dir}/server.log"
+  (
+    cd "${ROOT}"
+    exec python3 -m http.server "${port}" --bind 127.0.0.1
+  ) >"${log}" 2>&1 &
+  local pid=$!
+  printf '%s\n' "${pid}" >"${dir}/pid"
+  printf '%s\n' "${port}" >"${dir}/port"
+  printf 'http://127.0.0.1:%s/\n' "${port}" >"${dir}/url"
+  printf '%s\n' "${ROOT}" >"${dir}/root"
+  printf '%s\n' "${RUN_ID}" >"${dir}/run_id"
+
+  local ready=0 i
+  for i in $(seq 1 40); do
+    if ! kill -0 "${pid}" 2>/dev/null; then
+      echo "Server exited during launch. Log: ${log}" >&2
+      tail -n 40 "${log}" >&2 || true
+      exit 1
+    fi
+    if curl -fsS "http://127.0.0.1:${port}/" >/dev/null 2>&1; then
+      ready=1
+      break
+    fi
+    sleep 0.1
+  done
+  if [[ "${ready}" -ne 1 ]]; then
+    echo "Server did not become ready on port ${port}. Log: ${log}" >&2
+    kill "${pid}" 2>/dev/null || true
+    wait "${pid}" 2>/dev/null || true
+    exit 1
+  fi
+
+  # Usable means the studio shell is served, not just that a process answers.
+  if ! curl -fsS "http://127.0.0.1:${port}/" | grep -q 'id="cup"'; then
+    echo "HTTP responded but the cup canvas markup is missing" >&2
+    kill "${pid}" 2>/dev/null || true
+    wait "${pid}" 2>/dev/null || true
+    exit 1
+  fi
+
+  printf 'RUN_ID=%s\n' "${RUN_ID}"
+  printf 'URL=%s\n' "http://127.0.0.1:${port}/"
+  printf 'PID=%s\n' "${pid}"
+  printf 'PORT=%s\n' "${port}"
+  printf 'STATE=%s\n' "${dir}"
+}
+
+doctor() {
+  require_run_id
+  read_state
+  local dir failures=0
+  dir="$(state_dir)"
+
+  if ! kill -0 "${PID}" 2>/dev/null; then
+    echo "FAIL process ${PID} is not running"
+    failures=$((failures + 1))
+  else
+    echo "OK process ${PID} is running"
+  fi
+
+  local port_owner=""
+  if command -v lsof >/dev/null 2>&1; then
+    port_owner="$(lsof -nP -iTCP:"${PORT}" -sTCP:LISTEN 2>/dev/null || true)"
+  fi
+  if [[ -n "${port_owner}" ]]; then
+    if grep -Eq "[[:space:]]${PID}[[:space:]]" <<<"${port_owner}"; then
+      echo "OK port ${PORT} is owned by pid ${PID}"
+    else
+      echo "FAIL port ${PORT} listener is not pid ${PID}:"
+      echo "${port_owner}"
+      failures=$((failures + 1))
+    fi
+  else
+    # Fallback when lsof/ss are unavailable: TCP connect + live pid is enough.
+    if python3 - "${PORT}" <<'PY'
+import socket, sys
+port = int(sys.argv[1])
+try:
+    with socket.create_connection(("127.0.0.1", port), 2):
+        pass
+except OSError:
+    sys.exit(1)
+sys.exit(0)
+PY
+    then
+      echo "OK port ${PORT} accepts TCP connections (pid ${PID} still running)"
+    else
+      echo "FAIL nothing accepts connections on 127.0.0.1:${PORT}"
+      failures=$((failures + 1))
+    fi
+  fi
+
+  local body
+  if ! body="$(curl -fsS "${URL}")"; then
+    echo "FAIL GET ${URL} failed"
+    failures=$((failures + 1))
+  else
+    echo "OK GET ${URL} returned 200"
+    if grep -q 'id="cup"' <<<"${body}"; then
+      echo "OK page includes the cup canvas"
+    else
+      echo "FAIL page is missing id=\"cup\""
+      failures=$((failures + 1))
+    fi
+    if grep -Eq 'Pour Studio|Latte Art Studio|拉花练习台' <<<"${body}"; then
+      echo "OK page identifies Pour Studio / Latte Art Studio"
+    else
+      echo "FAIL page does not identify Pour Studio"
+      failures=$((failures + 1))
+    fi
+  fi
+
+  local root
+  root="$(cat "${dir}/root" 2>/dev/null || true)"
+  if [[ -n "${root}" && -f "${root}/studio.js" && -f "${root}/index.html" ]]; then
+    echo "OK serving tree looks like latte-art-h5 (${root})"
+  else
+    echo "FAIL serving root is missing studio assets"
+    failures=$((failures + 1))
+  fi
+
+  if [[ "${failures}" -gt 0 ]]; then
+    echo "doctor: ${failures} check(s) failed for ${RUN_ID}"
+    exit 1
+  fi
+  echo "doctor: healthy ${URL}"
+}
+
+cleanup() {
+  require_run_id
+  local dir
+  dir="$(state_dir)"
+  if [[ ! -d "${dir}" ]]; then
+    echo "No state directory ${dir}; nothing to clean"
+    return 0
+  fi
+  if [[ -f "${dir}/pid" ]]; then
+    local pid
+    pid="$(cat "${dir}/pid")"
+    if kill -0 "${pid}" 2>/dev/null; then
+      kill "${pid}" 2>/dev/null || true
+      local i
+      for i in $(seq 1 30); do
+        kill -0 "${pid}" 2>/dev/null || break
+        sleep 0.1
+      done
+      if kill -0 "${pid}" 2>/dev/null; then
+        kill -9 "${pid}" 2>/dev/null || true
+      fi
+      echo "Stopped pid ${pid}"
+    else
+      echo "Pid ${pid} already stopped"
+    fi
+  fi
+  # Keep evidence directories elsewhere; only remove launch scratch state.
+  rm -rf "${dir}"
+  echo "Removed ${dir}"
+}
+
+case "${CMD}" in
+  launch) launch ;;
+  doctor) doctor ;;
+  url)
+    read_state
+    printf '%s\n' "${URL}"
+    ;;
+  state-dir)
+    state_dir
+    ;;
+  cleanup) cleanup ;;
+  -h|--help|help|"")
+    usage
+    [[ -n "${CMD}" ]]
+    ;;
+  *)
+    echo "Unknown command: ${CMD}" >&2
+    usage >&2
+    exit 2
+    ;;
+esac

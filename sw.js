@@ -8,7 +8,7 @@
 // Umami, Web Share targets and Facebook are not part of the cache.
 //
 // Keep SHELL aligned with the script and stylesheet URLs in index.html.
-const CACHE='pour-studio-shell-v1';
+const CACHE='pour-studio-shell-v2';
 const SHELL=[
   './',
   './index.html',
@@ -19,7 +19,7 @@ const SHELL=[
   './gpu.js?v=etching-needle',
   './history.js?v=bilingual',
   './i18n.js?v=share-pwa',
-  './studio.js?v=share-pwa',
+  './studio.js?v=pwa-install',
   './sample.jpg',
   './icon-192.png',
   './icon-512.png',

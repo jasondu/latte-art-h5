@@ -472,31 +472,27 @@ function lessonCut(progress,startY,endY,startHeight,startRate,cutRate){
     rate:(startRate+(cutRate-startRate)*lift)*shutoff
   };
 }
-// Keep the low pour on the centreline as the foam grows, then cut across it.
-const heartCutStart=5.3;
-const heartCutEnd=6.29;
+// Classic solid heart: mix high, wiggle a short white body, settle, then thin cut.
+const heartCutStart=5.2;
+const heartCutEnd=6.2;
 const demoDuration=heartCutEnd+.10;
 const heartPoolRate=.83;
 function demoJet(t){
-  if(t<2.6)return {x:.5+.05*Math.cos(6*t),y:.5+.05*Math.sin(6*t),rate:.79,height:.96};
-  if(t<2.85){
-    const u=(t-2.6)/.25;
-    const x=.5+.05*Math.cos(15.6),y=.5+.05*Math.sin(15.6);
-    return {x:x+(.5-x)*u,y:y+(.35-y)*u,rate:.79+(heartPoolRate-.79)*u,height:.96-.91*u};
+  if(t<2.1)return {x:.5+.05*Math.cos(6*t),y:.5+.05*Math.sin(6*t),rate:.79,height:.96};
+  if(t<2.35){
+    const u=(t-2.1)/.25;
+    const x=.5+.05*Math.cos(12.6),y=.5+.05*Math.sin(12.6);
+    return {x:x+(.5-x)*u,y:y+(.37-y)*u,rate:.79+(heartPoolRate-.79)*u,height:.96-.84*u};
   }
-  if(t<heartCutStart){
-    const u=(t-2.85)/(heartCutStart-2.85);
-    return {x:.5,y:.35+.15*u,rate:heartPoolRate,height:.05};
+  if(t<4.85){
+    const u=(t-2.35)/2.5;
+    const envelope=Math.min(1,u*10,(1-u)*10);
+    // Fewer, tighter wiggles than layeredHeartJet — classic heart rings, not a full stack.
+    return {x:.5+.05*envelope*Math.sin(2*Math.PI*3.5*u),y:.37+.05*u,height:.12,rate:heartPoolRate};
   }
+  if(t<heartCutStart)return {x:.5,y:.42,height:.12,rate:heartPoolRate};
   if(t<heartCutEnd){
-    const progress=(t-heartCutStart)/(heartCutEnd-heartCutStart);
-    const liftTime=Math.min(1,progress/.22);
-    const lift=liftTime*liftTime;
-    const travel=Math.max(0,(progress-.22)/.78);
-    const cutRate=heartPoolRate+(.24-heartPoolRate)*lift;
-    // Close the stream gently as the cut starts and faster past the foam edge.
-    const taper=1-travel**1.35;
-    return {x:.5,y:.5+.35*travel,height:.05+.83*lift,rate:cutRate*taper};
+    return lessonCut((t-heartCutStart)/(heartCutEnd-heartCutStart),.42,.86,.12,heartPoolRate,.08);
   }
   return null;
 }
